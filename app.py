@@ -1,15 +1,20 @@
-"""واجهة الويب المحلية (FastAPI): صفحة web/index.html ونقاط API للبحث والإجابة.
+"""واجهة الويب المحلية (FastAPI): واجهة Angular ونقاط API للبحث والإجابة.
 
-الواجهة (web/index.html + web/static/app.js) تطلب /api/search أولاً، ثم /api/answer للإجابة. نتيجة
+الواجهة مكتوبة بـ Angular في مجلد frontend/، ويخدم هذا الملف نسختها المبنية من
+frontend/dist/murshid/browser. تطلب الواجهة /api/search أولاً، ثم /api/answer للإجابة. نتيجة
 الاسترجاع محفوظة في كاش صغير داخل Answerer، فلا يتكرر البحث ولا المرتِّب للسؤال نفسه.
+إن لم توجد النسخة المبنية تُخدم الواجهة القديمة من web/ احتياطاً.
 
 التشغيل:
     python app.py           ثم افتح http://127.0.0.1:8000
+تعديل الواجهة:
+    cd frontend && npm install && npm run build
 """
 
 import json
 import logging
 from datetime import datetime
+from pathlib import Path
 
 import uvicorn
 from fastapi import FastAPI, Request
@@ -25,6 +30,7 @@ logger = logging.getLogger(__name__)
 UNEXPECTED_ERROR = "حدث خطأ غير متوقع في الخادم — أعد المحاولة بعد قليل."
 
 app = FastAPI(title="مساعد اللوائح الجامعية")
+# الواجهة القديمة (web/) تبقى احتياطاً حين لا توجد نسخة Angular مبنية
 app.mount("/static", StaticFiles(directory=config.WEB_DIR / "static"), name="static")
 
 
@@ -81,9 +87,16 @@ async def unexpected_error(request: Request, error: Exception) -> JSONResponse:
     )
 
 
+def frontend_dir() -> Path:
+    """مجلد الواجهة: نسخة Angular المبنية إن وُجدت، وإلا الواجهة القديمة."""
+    if (config.FRONTEND_BUILD_DIR / "index.html").exists():
+        return config.FRONTEND_BUILD_DIR
+    return config.WEB_DIR
+
+
 @app.get("/")
 def index() -> FileResponse:
-    return FileResponse(config.WEB_DIR / "index.html")
+    return FileResponse(frontend_dir() / "index.html")
 
 
 @app.get("/api/health")
@@ -138,6 +151,12 @@ def feedback(item: Feedback) -> dict:
     with config.FEEDBACK_LOG_FILE.open("a", encoding="utf-8") as file:
         file.write(json.dumps(record, ensure_ascii=False) + "\n")
     return {"ok": True}
+
+
+# ملفات واجهة Angular (main-*.js و styles-*.css والشعارات). يُركَّب بعد كل المسارات أعلاه
+# لأن "/" يطابق أي عنوان، فلا يحجب نقاط /api.
+if (config.FRONTEND_BUILD_DIR / "index.html").exists():
+    app.mount("/", StaticFiles(directory=config.FRONTEND_BUILD_DIR, html=True), name="frontend")
 
 
 def main() -> None:

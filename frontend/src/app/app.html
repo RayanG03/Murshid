@@ -1,0 +1,310 @@
+<div class="shell" [class.dark]="dark()" [attr.data-theme]="selected().id" [style.--fs]="fontScale()">
+
+  <!-- الشريط الجانبي -->
+  <aside class="sidebar">
+
+    <div class="side-head">
+      <div class="logo" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none">
+          <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.6" />
+          <path d="M15.6 8.4 13 13l-4.6 2.6L11 11l4.6-2.6Z" fill="currentColor" />
+        </svg>
+      </div>
+      <div class="logo-text">
+        <span class="logo-name">مُرشِد</span>
+        <span class="logo-tag">مساعد اللوائح الجامعية</span>
+      </div>
+    </div>
+
+    <div class="side-section">
+      <span class="side-label" id="lbl-uni">اختر الجامعة</span>
+      <div class="uni-list" role="group" aria-labelledby="lbl-uni">
+        @for (u of universities; track u.id) {
+          <button
+            class="uni-card"
+            type="button"
+            [class.on]="selected().id === u.id"
+            [attr.aria-pressed]="selected().id === u.id"
+            (click)="selectUniversity(u)">
+            <span class="uni-mark" [attr.data-uni]="u.id" aria-hidden="true">
+              <img [ngSrc]="u.logo" alt="" [width]="u.id === 'ksu' ? 123 : 138" [height]="u.id === 'ksu' ? 188 : 168" priority />
+            </span>
+            <span class="uni-meta">
+              <span class="uni-name">{{ u.name }}</span>
+              <span class="uni-en">{{ u.en }}</span>
+            </span>
+            <span class="uni-check" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none">
+                <path d="M5 12.5 10 17.5 19 7" stroke="currentColor"
+                  stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </span>
+          </button>
+        }
+      </div>
+    </div>
+
+    <div class="side-section side-history">
+      <span class="side-label">
+        محادثاتك
+        <em class="count">{{ history().length }}/{{ maxConversations }}</em>
+      </span>
+
+      @if (history().length === 0) {
+        <p class="hist-empty">ما عندك محادثات محفوظة بعد</p>
+      } @else {
+        <div class="hist-list">
+          @for (c of history(); track c.id) {
+            <div class="hist" [class.on]="currentId() === c.id">
+              <button
+                class="hist-open"
+                type="button"
+                (click)="openConversation(c)"
+                [attr.aria-label]="'فتح محادثة: ' + c.title">
+                <span class="hist-dot" [attr.data-uni]="c.uni" aria-hidden="true"></span>
+                <span class="hist-meta">
+                  <span class="hist-title">{{ c.title }}</span>
+                  <span class="hist-sub">{{ uniShort(c.uni) }} · {{ relativeTime(c.updatedAt) }}</span>
+                </span>
+              </button>
+              <button
+                class="hist-del"
+                type="button"
+                (click)="deleteConversation(c.id, $event)"
+                aria-label="حذف المحادثة">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" aria-hidden="true">
+                  <path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" />
+                </svg>
+              </button>
+            </div>
+          }
+        </div>
+      }
+      <span class="hist-note">يُحفظ آخر 3 محادثات · تنتهي بعد 3 أيام</span>
+    </div>
+
+    <div class="side-section side-topics">
+      <span class="side-label">مواضيع سريعة</span>
+      <div class="topic-list">
+        @for (s of suggestions(); track s) {
+          <button class="topic" type="button" (click)="send(s)">
+            <span class="topic-dot" aria-hidden="true"></span>
+            <span class="topic-text">{{ s }}</span>
+            <span class="topic-go" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none">
+                <path d="M14 7l-5 5 5 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </span>
+          </button>
+        }
+      </div>
+    </div>
+
+    <div class="side-foot">
+      <span class="foot-badge">مشروع تخرّج · نظام إجابة عربي</span>
+    </div>
+  </aside>
+
+  <!-- المنطقة الرئيسية -->
+  <main class="main">
+
+    <header class="topbar">
+      <div class="context">
+        <span class="ctx-mark" [attr.data-uni]="selected().id" aria-hidden="true">
+          <img [ngSrc]="selected().logo" alt="" [width]="selected().id === 'ksu' ? 123 : 138" [height]="selected().id === 'ksu' ? 188 : 168" priority />
+        </span>
+        <span class="ctx-meta">
+          <span class="ctx-name">{{ selected().name }}</span>
+          <span class="ctx-status" [class.down]="online() === false">
+            <span class="live" aria-hidden="true"></span> <span>{{ statusText() }}</span>
+          </span>
+        </span>
+      </div>
+
+      <div class="tools">
+        <button class="tool fs-sm" type="button" (click)="smallerFont()" [disabled]="fontScale() <= fsMin" aria-label="تصغير الخط">أ</button>
+        <button class="tool fs-lg" type="button" (click)="biggerFont()" [disabled]="fontScale() >= fsMax" aria-label="تكبير الخط">أ</button>
+
+        <button
+          class="tool"
+          type="button"
+          [class.on]="autoRead()"
+          [disabled]="!speech.ttsSupported"
+          (click)="toggleAutoRead()"
+          [attr.aria-pressed]="autoRead()"
+          aria-label="قراءة الردود تلقائياً">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" aria-hidden="true">
+            <path d="M4 13v-1a8 8 0 0 1 16 0v1" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+            <rect x="3" y="13" width="4.2" height="6.5" rx="1.6" stroke="currentColor" stroke-width="1.6" />
+            <rect x="16.8" y="13" width="4.2" height="6.5" rx="1.6" stroke="currentColor" stroke-width="1.6" />
+          </svg>
+        </button>
+
+        <button
+          class="tool"
+          type="button"
+          [class.on]="dark()"
+          (click)="toggleDark()"
+          [attr.aria-pressed]="dark()"
+          [attr.aria-label]="dark() ? 'الوضع النهاري' : 'الوضع الليلي'">
+          @if (dark()) {
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" aria-hidden="true">
+              <circle cx="12" cy="12" r="4" stroke="currentColor" stroke-width="1.6" />
+              <path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4"
+                stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+            </svg>
+          } @else {
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" aria-hidden="true">
+              <path d="M20 14.5A8 8 0 0 1 9.5 4 7 7 0 1 0 20 14.5Z"
+                stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
+            </svg>
+          }
+        </button>
+
+        <button class="ghost-btn" type="button" (click)="clearChat()" [disabled]="messages().length === 0">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" aria-hidden="true">
+            <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.7" />
+            <path d="M12 8.5v7M8.5 12h7" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+          </svg>
+          <span class="btn-label">محادثة جديدة</span>
+        </button>
+      </div>
+    </header>
+
+    <div
+      class="thread"
+      #scrollBox
+      role="log"
+      aria-live="polite"
+      aria-relevant="additions"
+      aria-label="سجل المحادثة">
+
+      @if (messages().length === 0) {
+        <div class="empty">
+          <div class="empty-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="30" height="30" fill="none">
+              <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.6" />
+              <path d="M15.6 8.4 13 13l-4.6 2.6L11 11l4.6-2.6Z" fill="currentColor" />
+            </svg>
+          </div>
+          <h2>كيف أقدر أساعدك اليوم؟</h2>
+          <p>اسألني عن لوائح <strong>{{ selected().name }}</strong> وبجاوبك من نصوصها الرسمية مع المصادر.</p>
+
+          <div class="prompts">
+            @for (s of suggestions(); track s; let i = $index) {
+              <button class="prompt" type="button" [style.animation-delay.ms]="i * 60" (click)="send(s)">
+                <span class="prompt-ic" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none">
+                    <path d="M9.2 9.3a2.8 2.8 0 1 1 4 2.5c-.9.5-1.2 1-1.2 1.9M12 17h.01"
+                      stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                </span>
+                <span class="prompt-text">{{ s }}</span>
+                <span class="prompt-go" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none">
+                    <path d="M14 7l-5 5 5 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                </span>
+              </button>
+            }
+          </div>
+        </div>
+      }
+
+      @for (m of messages(); track m.id) {
+        <app-chat-message
+          [message]="m"
+          [loading]="loading()"
+          [copied]="copiedId() === m.id"
+          [speaking]="speech.speakingId() === m.id"
+          [ttsSupported]="speech.ttsSupported"
+          (copyMsg)="copy(m)"
+          (speakMsg)="speak(m)"
+          (regenerate)="regenerate(m)"
+          (rate)="rate(m, $event)"
+          (retry)="retryLast()" />
+      }
+
+      @if (loading()) {
+        <div class="row">
+          <div class="avatar bot" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none">
+              <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.6" />
+              <path d="M15.6 8.4 13 13l-4.6 2.6L11 11l4.6-2.6Z" fill="currentColor" />
+            </svg>
+          </div>
+          <div class="msg">
+            <span class="who">مُرشِد</span>
+            <div class="bubble phase" role="status">
+              <span class="dots" aria-hidden="true"><span></span><span></span><span></span></span>
+              <span class="phase-text">{{ phase() || 'يبحث في اللوائح…' }}</span>
+            </div>
+          </div>
+        </div>
+      }
+
+      @if (showFollowups()) {
+        <div class="followups" role="group" aria-label="أسئلة مقترحة">
+          @for (f of followups; track f) {
+            <button class="followup" type="button" (click)="send(f)">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" aria-hidden="true">
+                <path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+              </svg>
+              {{ f }}
+            </button>
+          }
+        </div>
+      }
+    </div>
+
+    <footer class="composer">
+      <div class="field">
+        <button
+          class="mic"
+          type="button"
+          [class.on]="speech.listening()"
+          [disabled]="!speech.micSupported"
+          (click)="toggleMic()"
+          [attr.aria-pressed]="speech.listening()"
+          [attr.aria-label]="speech.micSupported ? 'سؤال بالصوت' : 'الإدخال الصوتي غير مدعوم في هذا المتصفّح'"
+          [title]="speech.micSupported ? 'سؤال بالصوت' : 'الإدخال الصوتي غير مدعوم في هذا المتصفّح'">
+          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" aria-hidden="true">
+            <rect x="9" y="3" width="6" height="11" rx="3" stroke="currentColor" stroke-width="1.6" />
+            <path d="M5 11a7 7 0 0 0 14 0M12 18v3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+          </svg>
+        </button>
+
+        <input
+          #questionInput
+          class="input"
+          type="text"
+          aria-label="اكتب سؤالك"
+          autocomplete="off"
+          [value]="draft()"
+          (input)="onInput($event)"
+          (keydown)="onKeydown($event)"
+          [disabled]="loading()"
+          placeholder="اكتب سؤالك هنا… مثلاً: كم مرة أقدر أحول بين الكليات؟" />
+
+        <button
+          class="send"
+          type="button"
+          (click)="send()"
+          [disabled]="loading() || !draft().trim()"
+          aria-label="إرسال السؤال">
+          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" aria-hidden="true">
+            <path d="M4 12l16-8-5 16-3.6-6.4L4 12z" stroke="currentColor"
+              stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" />
+          </svg>
+        </button>
+      </div>
+      <span class="hint-line" [class.listening]="speech.listening()">
+        @if (speech.listening()) {
+          <span class="listen-dot" aria-hidden="true"></span>
+        }
+        {{ hint() }}
+      </span>
+    </footer>
+
+  </main>
+</div>
