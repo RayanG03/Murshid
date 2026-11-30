@@ -1,375 +1,485 @@
-import { Component, ElementRef, computed, effect, inject, signal, viewChild } from '@angular/core';
-import { NgOptimizedImage } from '@angular/common';
-import { ApiService } from './api.service';
-import { ChatMessageComponent } from './chat-message/chat-message';
-import { plainText } from './format';
-import {
-  ChatMessage,
-  Conversation,
-  CorpusInfo,
-  FOLLOWUPS,
-  HistoryTurn,
-  SUGGESTIONS,
-  UNIVERSITIES,
-  University,
-  UniId,
-} from './models';
-import { SpeechService } from './speech.service';
+import { Component, signal, computed, effect, ElementRef, viewChild } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+
+// مصدر واحد يرجّعه الباك اند مع الإجابة
+export interface Source {
+  title: string;
+  page?: string | number;
+  snippet?: string;
+  url?: string;
+}
+
+interface ChatMessage {
+  id: number;
+  role: 'user' | 'bot';
+  text: string;
+  time: string;
+  feedback?: 'up' | 'down' | null;
+  isError?: boolean;
+  sources?: Source[];
+}
+
+interface University {
+  id: 'ksu' | 'kau';
+  name: string;
+  short: string;
+  logo: string;
+}
+
+interface AskResult {
+  answer: string;
+  sources: Source[];
+}
+
+// جزء من نص الإجابة: نص عادي أو رقم مصدر
+type Part = { text: string; ref?: undefined } | { ref: number; text?: undefined };
+
+interface Conversation {
+  id: string;
+  uni: 'ksu' | 'kau';
+  title: string;
+  messages: ChatMessage[];
+  createdAt: number;
+  updatedAt: number;
+}
 
 const STORAGE_KEY = 'murshid_history';
 const MAX_CONVERSATIONS = 3;
 const MAX_AGE_MS = 3 * 24 * 60 * 60 * 1000;
-const HISTORY_TURNS = 3;
-const FS_MIN = 0.85;
-const FS_MAX = 1.4;
-const FS_STEP = 0.15;
-const CONNECTION_ERROR = 'تعذّر الاتصال بالخادم، تحقّق من تشغيله ثم أعد المحاولة.';
-
-type BotResult = Omit<ChatMessage, 'id' | 'role' | 'time'>;
-
-const store = {
-  get(key: string): string | null {
-    try {
-      return localStorage.getItem(key);
-    } catch {
-      return null;
-    }
-  },
-  set(key: string, value: string): void {
-    try {
-      localStorage.setItem(key, value);
-    } catch {
-      // تجاهل
-    }
-  },
-};
 
 @Component({
   selector: 'app-root',
-  imports: [ChatMessageComponent, NgOptimizedImage],
+  standalone: true,
+  imports: [FormsModule],
   templateUrl: './app.html',
+  styleUrl: './app.css',
 })
 export class App {
-  private readonly api = inject(ApiService);
-  readonly speech = inject(SpeechService);
+  readonly universities: University[] = [
+    { id: 'ksu', name: 'جامعة الملك سعود', short: 'الملك سعود', logo: 'ksu_emblem.png' },
+    { id: 'kau', name: 'جامعة الملك عبدالعزيز', short: 'الملك عبدالعزيز', logo: 'kau_logo.png' },
+  ];
 
-  readonly universities = UNIVERSITIES;
-  readonly followups = FOLLOWUPS;
-  readonly maxConversations = MAX_CONVERSATIONS;
-  readonly fsMin = FS_MIN;
-  readonly fsMax = FS_MAX;
+  // إذا ما لقى صورة الشعار يرجع للرمز النصي
+  readonly logoFailed = signal<Record<string, boolean>>({});
 
-  readonly selected = signal<University>(UNIVERSITIES[0]);
+  // المصدر المفتوح حالياً
+  readonly openSrc = signal<{ msgId: number; index: number } | null>(null);
+
+  // الميكروفون
+  readonly listening = signal(false);
+  readonly micSupported = signal(
+    typeof window !== 'undefined' &&
+      !!((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition),
+  );
+  private recognition: any = null;
+
+  readonly selected = signal<University>(this.universities[0]);
   readonly messages = signal<ChatMessage[]>([]);
   readonly draft = signal('');
   readonly loading = signal(false);
-  readonly phase = signal('');
 
   readonly history = signal<Conversation[]>([]);
   readonly currentId = signal<string | null>(null);
 
   readonly dark = signal(false);
-  readonly autoRead = signal(false);
   readonly fontScale = signal(1);
   readonly copiedId = signal<number | null>(null);
 
-  readonly online = signal<boolean | null>(null);
-  readonly model = signal('');
-  readonly corpus = signal<Record<string, CorpusInfo>>({});
-  /** يتغير كل دقيقة لتحديث «قبل كذا دقيقة» */
-  private readonly now = signal(Date.now());
+  private readonly FS_MIN = 0.85;
+  private readonly FS_MAX = 1.4;
+  private readonly FS_STEP = 0.15;
 
-  readonly suggestions = computed(() => SUGGESTIONS[this.selected().id]);
-
-  readonly statusText = computed(() => {
-    if (this.online() === false) return 'تعذّر الاتصال بالخادم';
-    const c = this.corpus()[this.selected().api];
-    if (c) return `متصل · ${c.docs.length} وثائق · ${c.chunks} مقطع`;
-    return 'جارِ الاتصال…';
-  });
-
-  readonly showFollowups = computed(() => {
-    const last = this.messages().at(-1);
-    return (
-      !this.loading() && !!last && last.role === 'bot' && !last.isError && !last.info && !last.greeting
-    );
-  });
-
-  readonly hint = computed(() =>
-    this.speech.listening()
-      ? 'يتم الاستماع، تكلّم الآن...'
-      : 'اضغط Enter للإرسال · الإجابات مولّدة آلياً من نصوص اللوائح — راجع المصدر قبل الاعتماد عليها',
+  readonly suggestions = computed(() =>
+    this.selected().id === 'ksu'
+      ? [
+          'ما هي شروط القبول في كلية علوم الحاسب؟',
+          'متى يبدأ التسجيل للفصل الدراسي الأول؟',
+          'كيف أحسب معدلي التراكمي؟',
+          'ما هي مواعيد الاختبارات النهائية؟',
+        ]
+      : [
+          'ما هي التخصصات المتاحة في كلية الحاسبات؟',
+          'كيف أقدّم على المنح الدراسية؟',
+          'ما هي إجراءات تأجيل الفصل الدراسي؟',
+          'أين أجد الجدول الدراسي؟',
+        ],
   );
 
   private readonly scrollBox = viewChild<ElementRef<HTMLDivElement>>('scrollBox');
-  private readonly input = viewChild<ElementRef<HTMLInputElement>>('questionInput');
-  private reqId = 0;
+  private readonly questionInput = viewChild<ElementRef<HTMLInputElement>>('questionInput');
+
+  /** يفرّغ الحقل في الإشارة وفي الصفحة معاً (الربط [value] لا يعيد الكتابة إن بقيت القيمة فارغة) */
+  private clearDraft(): void {
+    this.draft.set('');
+    const el = this.questionInput()?.nativeElement;
+    if (el) el.value = '';
+  }
 
   constructor() {
     this.loadPrefs();
     this.loadHistory();
 
-    // ننزل لآخر المحادثة فقط عند وصول رسالة جديدة أو بدء التحميل، لا عند النسخ أو التقييم
+    // التمرير التلقائي لآخر رسالة
     effect(() => {
-      this.currentId();
-      this.messages().length;
+      this.messages();
       this.loading();
       setTimeout(() => {
         const el = this.scrollBox()?.nativeElement;
-        if (el) el.scrollTop = el.scrollHeight;
-      });
+        if (el) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+      }, 0);
     });
 
-    setInterval(() => this.now.set(Date.now()), 60000);
-
-    this.api
-      .health()
-      .then((d) => {
-        this.model.set(d.model);
-        this.online.set(true);
-      })
-      .catch(() => this.online.set(false));
-    this.api
-      .corpus()
-      .then((d) => this.corpus.set(d))
-      .catch(() => {});
+    // حفظ المحادثات في المتصفّح
+    effect(() => {
+      this.saveHistory(this.history());
+    });
   }
 
-  // ===== الجامعة =====
+  uniById(id: 'ksu' | 'kau'): University {
+    return this.universities.find((u) => u.id === id)!;
+  }
+
+  markLogoFailed(id: string): void {
+    this.logoFailed.update((m) => ({ ...m, [id]: true }));
+  }
+
+  // ===== المصادر =====
+  // يقسم نص الإجابة إلى نص وأرقام مثل [1] و [2]
+  parts(text: string): Part[] {
+    const out: Part[] = [];
+    const re = /\[(\d+)\]/g;
+    let last = 0;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(text)) !== null) {
+      if (m.index > last) out.push({ text: text.slice(last, m.index) });
+      out.push({ ref: +m[1] });
+      last = m.index + m[0].length;
+    }
+    if (last < text.length) out.push({ text: text.slice(last) });
+    return out;
+  }
+
+  toggleSource(msgId: number, index: number): void {
+    const cur = this.openSrc();
+    this.openSrc.set(cur && cur.msgId === msgId && cur.index === index ? null : { msgId, index });
+  }
+
+  isOpen(msgId: number, index: number): boolean {
+    const cur = this.openSrc();
+    return !!cur && cur.msgId === msgId && cur.index === index;
+  }
+
+  openedSource(m: ChatMessage): Source | null {
+    const cur = this.openSrc();
+    if (!cur || cur.msgId !== m.id) return null;
+    return m.sources?.[cur.index - 1] ?? null;
+  }
+
+  // ===== الميكروفون =====
+  toggleMic(): void {
+    if (this.listening()) {
+      this.stopMic();
+      return;
+    }
+    const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (!SR) {
+      this.micSupported.set(false);
+      return;
+    }
+    const rec = new SR();
+    rec.lang = 'ar-SA';
+    rec.interimResults = true;
+    rec.continuous = false;
+    rec.onresult = (e: any) => {
+      let txt = '';
+      for (let i = 0; i < e.results.length; i++) txt += e.results[i][0].transcript;
+      this.draft.set(txt);
+    };
+    rec.onend = () => this.listening.set(false);
+    rec.onerror = () => this.listening.set(false);
+    this.recognition = rec;
+    this.listening.set(true);
+    rec.start();
+  }
+
+  private stopMic(): void {
+    try {
+      this.recognition?.stop();
+    } catch {
+      // تجاهل
+    }
+    this.listening.set(false);
+  }
+
   selectUniversity(u: University): void {
     if (u.id === this.selected().id) return;
-    this.setUniversity(u);
+    this.openSrc.set(null);
+    this.selected.set(this.universities.find((x) => x.id === u.id)!);
+    this.messages.set([]);
+    this.clearDraft();
+    this.currentId.set(null);
   }
 
-  private setUniversity(u: University, reset = true): void {
-    this.selected.set(u);
-    store.set('uni', u.id);
-    if (reset) {
-      this.cancelPending();
-      this.messages.set([]);
-      this.currentId.set(null);
-      this.draft.set('');
-    }
+  useSuggestion(text: string): void {
+    this.draft.set(text);
+    this.send();
   }
 
-  // ===== الإرسال =====
-  onInput(event: Event): void {
-    this.draft.set((event.target as HTMLInputElement).value);
-  }
-
-  onKeydown(event: KeyboardEvent): void {
-    if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
-      event.preventDefault();
-      this.send();
-    }
-  }
-
-  async send(text?: string): Promise<void> {
-    const question = (text ?? this.draft()).trim();
-    if (!question || this.loading()) return;
-    this.speech.stop();
-    const history = this.historyBefore(this.messages(), this.messages().length);
-    this.messages.update((list) => [
-      ...list,
-      { id: this.uid(), role: 'user', text: question, time: this.time() },
-    ]);
-    this.draft.set('');
-    this.syncConversation();
-    await this.runAsk(question, history, (msg) => this.messages.update((list) => [...list, msg]));
-  }
-
-  retryLast(): void {
-    if (this.loading()) return;
-    const list = [...this.messages()];
-    if (list.at(-1)?.role === 'bot') list.pop();
-    this.messages.set(list);
-    const qi = this.lastUserIndex(list, list.length);
-    if (qi < 0) return;
-    this.runAsk(list[qi].text, this.historyBefore(list, qi), (msg) =>
-      this.messages.update((l) => [...l, msg]),
-    );
-  }
-
-  regenerate(m: ChatMessage): void {
-    if (this.loading()) return;
-    const list = this.messages();
-    const idx = list.findIndex((x) => x.id === m.id);
-    const qi = this.lastUserIndex(list, idx);
-    if (idx < 0 || qi < 0) return;
-    this.speech.stop();
-    this.runAsk(
-      list[qi].text,
-      this.historyBefore(list, qi),
-      (msg) => this.messages.update((l) => l.map((x) => (x.id === m.id ? { ...msg, id: m.id } : x))),
-      true,
-    );
-  }
-
-  /** يشغّل السؤال ويضع الرد بالدالة place؛ عند الخطأ رسالة خطأ مع زر إعادة المحاولة */
-  private async runAsk(
-    question: string,
-    history: HistoryTurn[],
-    place: (msg: ChatMessage) => void,
-    keepOnError = false,
-  ): Promise<void> {
-    const id = ++this.reqId;
-    this.loading.set(true);
-    let msg: ChatMessage | null = null;
-    try {
-      const result = await this.ask(question, history, id);
-      if (result) msg = this.botMessage(result);
-    } catch {
-      if (id === this.reqId && !keepOnError) msg = this.botMessage({ text: CONNECTION_ERROR, isError: true });
-    }
-    if (id !== this.reqId) return;
-    this.loading.set(false);
-    this.phase.set('');
-    if (msg) {
-      place(msg);
-      if (this.autoRead() && this.speech.ttsSupported && !msg.isError) {
-        this.speech.speak(msg.id, plainText(msg.text));
-      }
-    }
-    this.syncConversation();
-  }
-
-  /** كل سؤال يمر بمرحلتين: /api/search (المصادر) ثم /api/answer (الإجابة) */
-  private async ask(question: string, history: HistoryTurn[], id: number): Promise<BotResult | null> {
-    const uni = this.selected().api;
-    this.phase.set('يبحث في اللوائح…');
-    const s = await this.api.search(question, uni, history);
-    if (id !== this.reqId) return null;
-    if (s.error) return { text: String(s.error), info: true };
-    if (!s.sources?.length) return { text: 'ما لقيت مقاطع مطابقة في لوائح الجامعة.', info: true };
-
-    this.phase.set('يكتب الإجابة…');
-    const d = await this.api.answer(question, uni, history);
-    if (id !== this.reqId) return null;
-    if (d.error) return { text: d.answer || CONNECTION_ERROR, isError: true };
-
-    const notes: string[] = [];
-    if (s.rerank_failed) notes.push('تعذّر الترتيب الدقيق للمصادر، فهي مرتبة بدرجة البحث.');
-    if (d.model_used && this.model() && d.model_used !== this.model()) {
-      notes.push(`أجاب نموذج احتياطي (${d.model_used}) لأن رصيد النموذج الأساسي لا يكفي.`);
-    }
-    return {
-      text: d.answer ?? '',
-      sources: d.sources?.length ? d.sources : s.sources,
-      cited: d.cited ?? [],
-      grounded: !!d.grounded,
-      refused: !!d.refused,
-      greeting: !!d.greeting,
-      notes,
-      feedback: null,
-    };
-  }
-
-  /** آخر الأدوار المكتملة قبل الموضع المعطى، بالشكل الذي يقبله app.py */
-  private historyBefore(list: ChatMessage[], index: number): HistoryTurn[] {
-    const turns: HistoryTurn[] = [];
-    for (let i = 0; i < index; i++) {
-      const m = list[i];
-      if (m.role !== 'bot' || m.isError || m.greeting || m.info) continue;
-      const q = list.slice(0, i).reverse().find((x) => x.role === 'user');
-      if (q) turns.push({ question: q.text, answer: m.text });
-    }
-    return turns.slice(-HISTORY_TURNS);
-  }
-
-  private lastUserIndex(list: ChatMessage[], before: number): number {
-    for (let i = before - 1; i >= 0; i--) if (list[i].role === 'user') return i;
-    return -1;
-  }
-
-  /** إلغاء أي طلب جارٍ حتى لا يصل رده لمحادثة أخرى */
-  private cancelPending(): void {
-    this.speech.stop();
-    this.reqId++;
-    this.loading.set(false);
-    this.phase.set('');
-  }
-
-  // ===== أزرار الإجابة =====
-  copy(m: ChatMessage): void {
-    const text = plainText(m.text);
-    const done = () => {
-      this.copiedId.set(m.id);
-      setTimeout(() => {
-        if (this.copiedId() === m.id) this.copiedId.set(null);
-      }, 1500);
-    };
-    const fallback = () => {
-      try {
-        const ta = document.createElement('textarea');
-        ta.value = text;
-        ta.style.position = 'fixed';
-        ta.style.opacity = '0';
-        document.body.appendChild(ta);
-        ta.select();
-        document.execCommand('copy');
-        document.body.removeChild(ta);
-        done();
-      } catch {
-        // تجاهل
-      }
-    };
-    if (navigator.clipboard) navigator.clipboard.writeText(text).then(done).catch(fallback);
-    else fallback();
-  }
-
-  speak(m: ChatMessage): void {
-    this.speech.speak(m.id, plainText(m.text));
-  }
-
-  rate(m: ChatMessage, value: 'up' | 'down'): void {
-    const next = m.feedback === value ? null : value;
-    const list = this.messages();
-    this.messages.set(list.map((x) => (x.id === m.id ? { ...x, feedback: next } : x)));
-    this.syncConversation();
-    const qi = this.lastUserIndex(list, list.findIndex((x) => x.id === m.id));
-    this.api.feedback(this.selected().api, qi >= 0 ? list[qi].text : '', m.text, next);
-  }
-
-  toggleMic(): void {
-    this.speech.toggleMic((text) => this.draft.set(text));
-  }
-
-  // ===== المحادثات المحفوظة =====
   openConversation(c: Conversation): void {
-    this.cancelPending();
-    const uni = UNIVERSITIES.find((u) => u.id === c.uni);
-    if (uni) this.setUniversity(uni, false);
+    this.openSrc.set(null);
+    const uni = this.universities.find((u) => u.id === c.uni);
+    if (uni) this.selected.set(uni);
     this.messages.set([...c.messages]);
     this.currentId.set(c.id);
-    this.draft.set('');
+    this.clearDraft();
   }
 
   deleteConversation(id: string, ev: Event): void {
-    ev.preventDefault();
     ev.stopPropagation();
     this.history.update((list) => list.filter((c) => c.id !== id));
-    this.saveHistory();
     if (this.currentId() === id) {
-      this.cancelPending();
       this.messages.set([]);
       this.currentId.set(null);
     }
   }
 
   clearChat(): void {
-    this.cancelPending();
+    this.openSrc.set(null);
     this.messages.set([]);
     this.currentId.set(null);
-    this.draft.set('');
-    this.input()?.nativeElement.focus();
+    this.clearDraft();
+  }
+
+  async send(): Promise<void> {
+    const question = this.draft().trim();
+    if (!question || this.loading()) return;
+
+    this.messages.update((m) => [
+      ...m,
+      { id: this.uid(), role: 'user', text: question, time: this.time(), feedback: null },
+    ]);
+    this.clearDraft();
+    this.loading.set(true);
+    this.syncConversation();
+
+    try {
+      const res = await this.ask(question);
+      this.messages.update((m) => [
+        ...m,
+        { id: this.uid(), role: 'bot', text: res.answer, time: this.time(), feedback: null, sources: res.sources },
+      ]);
+    } catch {
+      this.messages.update((m) => [...m, this.errorMsg()]);
+    } finally {
+      this.loading.set(false);
+      this.syncConversation();
+    }
+  }
+
+  // إعادة المحاولة بعد خطأ في الاتصال
+  async retryLast(): Promise<void> {
+    if (this.loading()) return;
+    const list = this.messages();
+    let q = '';
+    for (let i = list.length - 1; i >= 0; i--) {
+      if (list[i].role === 'user') {
+        q = list[i].text;
+        break;
+      }
+    }
+    if (!q) return;
+
+    this.messages.update((l) =>
+      l.length && l[l.length - 1].role === 'bot' ? l.slice(0, -1) : l,
+    );
+    this.loading.set(true);
+    try {
+      const res = await this.ask(q);
+      this.messages.update((m) => [
+        ...m,
+        { id: this.uid(), role: 'bot', text: res.answer, time: this.time(), feedback: null, sources: res.sources },
+      ]);
+    } catch {
+      this.messages.update((m) => [...m, this.errorMsg()]);
+    } finally {
+      this.loading.set(false);
+      this.syncConversation();
+    }
+  }
+
+  // إعادة توليد إجابة معيّنة
+  async regenerate(m: ChatMessage): Promise<void> {
+    if (this.loading()) return;
+    const list = this.messages();
+    const idx = list.findIndex((x) => x.id === m.id);
+    if (idx < 0) return;
+
+    let q = '';
+    for (let i = idx - 1; i >= 0; i--) {
+      if (list[i].role === 'user') {
+        q = list[i].text;
+        break;
+      }
+    }
+    if (!q) return;
+
+    this.loading.set(true);
+    try {
+      const res = await this.ask(q);
+      this.messages.update((l) =>
+        l.map((x) =>
+          x.id === m.id ? { ...x, text: res.answer, sources: res.sources, time: this.time(), feedback: null } : x,
+        ),
+      );
+    } catch {
+      // نُبقي الإجابة القديمة عند الفشل
+    } finally {
+      this.loading.set(false);
+      this.syncConversation();
+    }
+  }
+
+  // نسخ الإجابة
+  copy(m: ChatMessage): void {
+    const done = () => {
+      this.copiedId.set(m.id);
+      setTimeout(() => {
+        if (this.copiedId() === m.id) this.copiedId.set(null);
+      }, 1500);
+    };
+    try {
+      navigator.clipboard.writeText(m.text).then(done).catch(() => this.fallbackCopy(m.text, done));
+    } catch {
+      this.fallbackCopy(m.text, done);
+    }
+  }
+
+  private fallbackCopy(text: string, done: () => void): void {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      done();
+    } catch {
+      // تجاهل
+    }
+  }
+
+  // تقييم الإجابة
+  rate(m: ChatMessage, value: 'up' | 'down'): void {
+    const next = m.feedback === value ? null : value;
+    this.messages.update((list) =>
+      list.map((x) => (x.id === m.id ? { ...x, feedback: next } : x)),
+    );
+    this.syncConversation();
+    this.postFeedback(m, next);
+  }
+
+  // إرسال التقييم إلى app.py (/api/feedback)
+  private postFeedback(m: ChatMessage, value: 'up' | 'down' | null): void {
+    const list = this.messages();
+    const idx = list.findIndex((x) => x.id === m.id);
+    let question = '';
+    for (let i = idx - 1; i >= 0; i--) {
+      if (list[i].role === 'user') {
+        question = list[i].text;
+        break;
+      }
+    }
+    try {
+      fetch('/api/feedback', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          university: this.apiUni(),
+          question,
+          answer: m.text,
+          feedback: value,
+        }),
+      }).catch(() => {});
+    } catch {
+      // تجاهل
+    }
+  }
+
+  toggleDark(): void {
+    this.dark.set(!this.dark());
+    this.savePref();
+  }
+
+  biggerFont(): void {
+    this.fontScale.set(Math.min(this.FS_MAX, +(this.fontScale() + this.FS_STEP).toFixed(2)));
+    this.savePref();
+  }
+
+  smallerFont(): void {
+    this.fontScale.set(Math.max(this.FS_MIN, +(this.fontScale() - this.FS_STEP).toFixed(2)));
+    this.savePref();
+  }
+
+  private loadPrefs(): void {
+    if (typeof localStorage === 'undefined') return;
+    try {
+      this.dark.set(localStorage.getItem('murshid_dark') === '1');
+      const fs = parseFloat(localStorage.getItem('murshid_fs') || '1');
+      if (!isNaN(fs)) this.fontScale.set(Math.min(this.FS_MAX, Math.max(this.FS_MIN, fs)));
+    } catch {
+      // تجاهل
+    }
+  }
+
+  private savePref(): void {
+    if (typeof localStorage === 'undefined') return;
+    try {
+      localStorage.setItem('murshid_dark', this.dark() ? '1' : '0');
+      localStorage.setItem('murshid_fs', String(this.fontScale()));
+    } catch {
+      // تجاهل
+    }
+  }
+
+  uniShort(id: 'ksu' | 'kau'): string {
+    return this.universities.find((u) => u.id === id)?.short ?? '';
+  }
+
+  relativeTime(ts: number): string {
+    const min = Math.floor((Date.now() - ts) / 60000);
+    if (min < 1) return 'الآن';
+    if (min < 60) return 'قبل ' + min + ' د';
+    const hr = Math.floor(min / 60);
+    if (hr < 24) return 'قبل ' + hr + ' س';
+    return 'قبل ' + Math.floor(hr / 24) + ' ي';
+  }
+
+  private errorMsg(): ChatMessage {
+    return {
+      id: this.uid(),
+      role: 'bot',
+      text: 'تعذّر الاتصال بالخادم، تحقّق من تشغيله ثم أعد المحاولة.',
+      time: this.time(),
+      feedback: null,
+      isError: true,
+    };
+  }
+
+  private uid(): number {
+    return Date.now() + Math.floor(Math.random() * 100000);
   }
 
   private syncConversation(): void {
     const msgs = this.messages();
-    if (!msgs.length) return;
+    if (msgs.length === 0) return;
+
     const now = Date.now();
     const title = this.makeTitle(msgs);
     const id = this.currentId();
+
     if (!id) {
       const newId = 'c_' + now + '_' + Math.random().toString(36).slice(2, 7);
       this.currentId.set(newId);
@@ -387,7 +497,6 @@ export class App {
         list.map((c) => (c.id === id ? { ...c, title, messages: [...msgs], updatedAt: now } : c)),
       );
     }
-    this.saveHistory();
   }
 
   private makeTitle(msgs: ChatMessage[]): string {
@@ -397,77 +506,74 @@ export class App {
   }
 
   private loadHistory(): void {
+    if (typeof localStorage === 'undefined') return;
     try {
-      const parsed: Conversation[] = JSON.parse(store.get(STORAGE_KEY) || '[]');
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return;
+      const parsed: Conversation[] = JSON.parse(raw);
       const now = Date.now();
-      this.history.set(parsed.filter((c) => now - c.updatedAt < MAX_AGE_MS).slice(0, MAX_CONVERSATIONS));
+      const fresh = parsed
+        .filter((c) => now - c.updatedAt < MAX_AGE_MS)
+        .slice(0, MAX_CONVERSATIONS)
+        .map((c) => ({
+          ...c,
+          messages: c.messages.map((m) => ({
+            id: m.id ?? this.uid(),
+            role: m.role,
+            text: m.text,
+            time: m.time,
+            feedback: m.feedback ?? null,
+            isError: m.isError ?? false,
+            sources: m.sources ?? [],
+          })),
+        }));
+      this.history.set(fresh);
     } catch {
-      this.history.set([]);
+      // تجاهل
     }
   }
 
-  private saveHistory(): void {
-    store.set(STORAGE_KEY, JSON.stringify(this.history()));
+  private saveHistory(list: Conversation[]): void {
+    if (typeof localStorage === 'undefined') return;
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+    } catch {
+      // تجاهل
+    }
   }
 
-  // ===== التفضيلات =====
-  toggleDark(): void {
-    this.dark.update((v) => !v);
-    this.savePrefs();
+  /** رمز الجامعة كما يقبله app.py (KSU / KAU) */
+  private apiUni(): string {
+    return this.selected().id.toUpperCase();
   }
 
-  toggleAutoRead(): void {
-    this.autoRead.update((v) => !v);
-    if (!this.autoRead()) this.speech.stop();
-    this.savePrefs();
-  }
-
-  biggerFont(): void {
-    this.fontScale.update((v) => Math.min(FS_MAX, +(v + FS_STEP).toFixed(2)));
-    this.savePrefs();
-  }
-
-  smallerFont(): void {
-    this.fontScale.update((v) => Math.max(FS_MIN, +(v - FS_STEP).toFixed(2)));
-    this.savePrefs();
-  }
-
-  private loadPrefs(): void {
-    this.dark.set(store.get('murshid_dark') === '1');
-    this.autoRead.set(store.get('murshid_autoread') === '1');
-    const fs = parseFloat(store.get('murshid_fs') || '1');
-    if (!isNaN(fs)) this.fontScale.set(Math.min(FS_MAX, Math.max(FS_MIN, fs)));
-    const saved = store.get('uni')?.toLowerCase();
-    const uni = UNIVERSITIES.find((u) => u.id === saved);
-    if (uni) this.selected.set(uni);
-  }
-
-  private savePrefs(): void {
-    store.set('murshid_dark', this.dark() ? '1' : '0');
-    store.set('murshid_autoread', this.autoRead() ? '1' : '0');
-    store.set('murshid_fs', String(this.fontScale()));
-  }
-
-  // ===== أدوات صغيرة =====
-  uniShort(id: UniId): string {
-    return UNIVERSITIES.find((u) => u.id === id)?.short ?? '';
-  }
-
-  relativeTime(ts: number): string {
-    const min = Math.floor((this.now() - ts) / 60000);
-    if (min < 1) return 'الآن';
-    if (min < 60) return 'قبل ' + min + ' د';
-    const hr = Math.floor(min / 60);
-    if (hr < 24) return 'قبل ' + hr + ' س';
-    return 'قبل ' + Math.floor(hr / 24) + ' ي';
-  }
-
-  private botMessage(result: BotResult): ChatMessage {
-    return { feedback: null, ...result, id: this.uid(), role: 'bot', time: this.time() };
-  }
-
-  private uid(): number {
-    return Date.now() + Math.floor(Math.random() * 100000);
+  // استدعاء الخادم app.py (/api/answer). المهلة طويلة لأن توليد الإجابة قد يأخذ دقيقة.
+  // يرجع app.py كل مصدر بالشكل { n, doc_title, label, body, source_url } فنحوّله لشكل الواجهة.
+  private async ask(question: string): Promise<AskResult> {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 150000);
+    try {
+      const res = await fetch('/api/answer', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ question, university: this.apiUni() }),
+        signal: controller.signal,
+      });
+      if (!res.ok) throw new Error('bad response');
+      const data = await res.json();
+      if (data.error && !data.answer) throw new Error(String(data.error));
+      const raw: any[] = [...(data.sources ?? [])].sort((a, b) => (a.n ?? 0) - (b.n ?? 0));
+      return {
+        answer: data.answer ?? 'لم يصل رد من النظام.',
+        sources: raw.map((s) => ({
+          title: [s.doc_title, s.label].filter(Boolean).join(' — '),
+          snippet: s.body,
+          url: s.source_url ?? undefined,
+        })),
+      };
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   private time(): string {
