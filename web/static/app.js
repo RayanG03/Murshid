@@ -45,7 +45,6 @@ const ICONS = {
   stop: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor" /></svg>',
   speak: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18V6L7.5 9.5H4Z" fill="currentColor" /><path d="M15.5 9a3.5 3.5 0 0 1 0 6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" /></svg>',
   regen: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2-4.9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" /><path d="M17 3v4.5h-4.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>',
-  thumb: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true"><path d="M7 11v8H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h2Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" /><path d="M7 11l3.4-6.4A1.7 1.7 0 0 1 13.8 5.4V9H18a2 2 0 0 1 2 2.3l-1 5.4A2 2 0 0 1 17 19H7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg>',
   ask: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none"><path d="M9.2 9.3a2.8 2.8 0 1 1 4 2.5c-.9.5-1.2 1-1.2 1.9M12 17h.01" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" /></svg>',
   go: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true"><path d="M14 7l-5 5 5 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>',
   plus: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg>',
@@ -211,7 +210,7 @@ async function ask(question, history, id) {
 }
 
 function botMessage(result) {
-  return { id: uid(), role: 'bot', time: time(), feedback: null, ...result };
+  return { id: uid(), role: 'bot', time: time(), ...result };
 }
 
 async function send(text) {
@@ -526,8 +525,6 @@ function actionsView(m) {
       <button class="act${copied ? ' ok' : ''}" data-act="copy" data-id="${m.id}" aria-label="${copied ? 'تم النسخ' : 'نسخ الإجابة'}">${copied ? ICONS.check : ICONS.copy}</button>
       <button class="act${speaking ? ' on' : ''}" data-act="speak" data-id="${m.id}" ${ttsSupported ? '' : 'disabled'} aria-pressed="${speaking}" aria-label="${speaking ? 'إيقاف القراءة' : 'استماع للإجابة'}">${speaking ? ICONS.stop : ICONS.speak}</button>
       <button class="act" data-act="regen" data-id="${m.id}" ${state.loading ? 'disabled' : ''} aria-label="إعادة توليد الإجابة">${ICONS.regen}</button>
-      <button class="act${m.feedback === 'up' ? ' up' : ''}" data-act="up" data-id="${m.id}" aria-pressed="${m.feedback === 'up'}" aria-label="الإجابة ساعدتني">${ICONS.thumb}</button>
-      <button class="act dis${m.feedback === 'down' ? ' down' : ''}" data-act="down" data-id="${m.id}" aria-pressed="${m.feedback === 'down'}" aria-label="الإجابة ما نفعتني">${ICONS.thumb}</button>
     </div>`;
 }
 
@@ -693,25 +690,6 @@ function toggleMic() {
   updateSend();
 }
 
-// ===== التقييم =====
-function rate(m, value) {
-  m.feedback = m.feedback === value ? null : value;
-  syncConversation();
-  render();
-  const idx = state.messages.indexOf(m);
-  const qi = lastUserIndex(idx);
-  fetch('/api/feedback', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      university: state.selected.api,
-      question: qi >= 0 ? state.messages[qi].text : '',
-      answer: m.text,
-      feedback: m.feedback,
-    }),
-  }).catch(() => {});
-}
-
 // ===== التفضيلات =====
 function loadPrefs() {
   state.dark = store.get('murshid_dark') === '1';
@@ -759,7 +737,6 @@ $('thread').addEventListener('click', (e) => {
   if (act === 'copy') copy(m);
   else if (act === 'speak') speak(m);
   else if (act === 'regen') regenerate(m.id);
-  else if (act === 'up' || act === 'down') rate(m, act);
 });
 
 $('uniList').addEventListener('click', (e) => {

@@ -12,3 +12,6 @@ backup_*/
 
 logs/
 data/eval/cache/
+
+frontend/node_modules/
+frontend/.angular/

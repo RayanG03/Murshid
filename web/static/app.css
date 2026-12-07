@@ -66,8 +66,6 @@ body {
 .shell.dark[data-theme='kau'] { --accent-soft: #10281d; --accent-line: #1e4c35; }
 
 .shell.dark .topbar { background: rgba(23, 26, 33, 0.75); }
-.shell.dark .act.up { color: #34d399; border-color: #1f4436; background: #12271e; }
-.shell.dark .act.down { color: #f87171; border-color: #4a2626; background: #2a1616; }
 .shell.dark .act.ok { color: #34d399; border-color: #1f4436; background: #12271e; }
 .shell.dark .hist-del:hover { background: #3a1a1a; color: #f87171; }
 .shell.dark .bubble.error { background: #2a1616; border-color: #4a2626; color: #f87171; }
@@ -561,9 +559,6 @@ button:focus-visible,
 
 .act.on { color: var(--accent); border-color: var(--accent-line); background: var(--accent-soft); }
 .act.ok { color: #0e9451; border-color: #bfe6cd; background: #e9f7ee; }
-.act.up { color: #0e9451; border-color: #bfe6cd; background: #e9f7ee; }
-.act.down { color: #dc2626; border-color: #f3c9c9; background: #fdeaea; }
-.act.dis svg { transform: rotate(180deg); }
 
 /* أسئلة المتابعة */
 .followups {

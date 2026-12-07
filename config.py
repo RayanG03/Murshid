@@ -23,9 +23,13 @@ EVAL_DIR = DATA_DIR / "eval"
 PROMPTS_DIR = ROOT / "prompts"
 SYSTEM_PROMPT_FILE = PROMPTS_DIR / "system.txt"
 WEB_DIR = ROOT / "web"
+# واجهة Angular: المصدر في frontend/ والنسخة المبنية (ng build) هنا، ويخدمها app.py
+FRONTEND_DIR = ROOT / "frontend"
+FRONTEND_BUILD_DIR = FRONTEND_DIR / "dist" / "murshid" / "browser"
 API_KEY_FILE = ROOT / "api_key.txt"
 REQUEST_LOG_FILE = ROOT / "logs" / "requests.jsonl"
-FEEDBACK_LOG_FILE = ROOT / "logs" / "feedback.jsonl"
+# سجل الأسئلة والأجوبة في SQLite (request_db.py)
+REQUEST_DB_FILE = ROOT / "logs" / "requests.db"
 
 UNIVERSITY_NAMES = {"KSU": "جامعة الملك سعود", "KAU": "جامعة الملك عبدالعزيز"}
 UNDERGRADUATE_STAGE = "المرحلة الجامعية"
@@ -55,6 +59,16 @@ INDEX_FILES = {
 }
 SPARSE_BATCH_SIZE = 8
 QUERY_SPARSE_CACHE_SIZE = 256
+
+# أين يُحسب متجه السؤال وأوزان كلماته: "local" على هذا الجهاز (يحتاج torch ونموذجاً
+# بحجم ~2.3GB في الذاكرة)، أو "modal" على GPU في Modal (modal_embedding.py) فيبقى السيرفر خفيفاً.
+EMBEDDING_BACKEND = os.environ.get("RAG_EMBEDDING_BACKEND", "local")
+MODAL_APP_NAME = "murshid-embedding"
+MODAL_GPU = "T4"
+# دقائق خمس بلا أسئلة ثم تُطفأ الحاوية فلا يُستهلك الرصيد؛ أول سؤال بعدها ينتظر تشغيلها
+MODAL_SCALEDOWN_SECONDS = 300
+# أقصى مدة لطلب واحد في Modal (ثوانٍ)
+MODAL_TIMEOUT = 120
 
 TOP_K = 4
 RERANK_CANDIDATES = 30

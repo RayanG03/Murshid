@@ -117,8 +117,11 @@ class Retriever:
         self.university_rows = {}
         for university in config.QDRANT_COLLECTIONS:
             self.university_rows[university] = np.flatnonzero(self.universities == university)
+        if config.EMBEDDING_BACKEND not in ("local", "modal"):
+            raise ValueError(f"RAG_EMBEDDING_BACKEND يجب أن يكون local أو modal، لا {config.EMBEDDING_BACKEND}")
         self.model = None
         self.sparse_head = None
+        self.remote = None
         self.query_weights = {}
         self.qdrant = self.connect_qdrant() if use_qdrant else None
 
@@ -223,17 +226,42 @@ class Retriever:
             self.model = load_embedding_model(device="cpu")
             self.sparse_head = load_sparse_head(self.model[0].auto_model.config.hidden_size)
 
+    def remote_embed(self, texts: list[str]) -> tuple[np.ndarray, list[dict[str, float]]]:
+        """المتجهات والأوزان من خدمة Modal (modal_embedding.py) في طلب واحد.
+
+        الأوزان تُحفظ مع أوزان الأسئلة، فالبحث اللفظي بعد الدلالي لا يطلب السؤال مرة ثانية."""
+        import modal
+
+        try:
+            if self.remote is None:
+                self.remote = modal.Cls.from_name(config.MODAL_APP_NAME, "Embedder")()
+            result = self.remote.embed.remote(texts)
+        except Exception as error:
+            raise RuntimeError(
+                "تعذّر الوصول لخدمة المتجهات في Modal — تأكد من نشرها "
+                "(modal deploy modal_embedding.py) ومن مفتاح Modal على هذا الجهاز"
+            ) from error
+        for text, weights in zip(texts, result["sparse"]):
+            self.remember_weights(text, weights)
+        return np.array(result["dense"], dtype=np.float32), result["sparse"]
+
     def encode_sparse(self, texts: list[str]) -> list[dict[str, float]]:
         """أوزان كلمات كل نص (رأس sparse في bge-m3)."""
+        if config.EMBEDDING_BACKEND == "modal":
+            return self.remote_embed(texts)[1]
         self.load_model()
         return sparse_weights(self.model, self.sparse_head, texts)
+
+    def remember_weights(self, query: str, weights: dict[str, float]) -> None:
+        if query not in self.query_weights:
+            if len(self.query_weights) >= config.QUERY_SPARSE_CACHE_SIZE:
+                del self.query_weights[next(iter(self.query_weights))]
+            self.query_weights[query] = weights
 
     def query_sparse_weights(self, query: str) -> dict[str, float]:
         """أوزان كلمات السؤال، محفوظة لآخر الأسئلة: السؤال يُبحث به أكثر من مرة."""
         if query not in self.query_weights:
-            if len(self.query_weights) >= config.QUERY_SPARSE_CACHE_SIZE:
-                del self.query_weights[next(iter(self.query_weights))]
-            self.query_weights[query] = self.encode_sparse([query])[0]
+            self.remember_weights(query, self.encode_sparse([query])[0])
         return self.query_weights[query]
 
     def lexical_scores(self, query: str, rows: np.ndarray) -> np.ndarray:
@@ -243,6 +271,8 @@ class Retriever:
         )
 
     def encode(self, texts: list[str]) -> np.ndarray:
+        if config.EMBEDDING_BACKEND == "modal":
+            return self.remote_embed(texts)[0]
         self.load_model()
         return self.model.encode(
             texts,

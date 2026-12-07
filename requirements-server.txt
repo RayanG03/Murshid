@@ -1,0 +1,14 @@
+# مكتبات السيرفر حين تُحسب المتجهات في Modal (RAG_EMBEDDING_BACKEND=modal):
+# بلا torch ولا sentence-transformers، فيكفي سيرفر صغير الذاكرة.
+#     pip install -r requirements-server.txt
+# على جهاز التطوير (أو لبناء الفهرس بـ embedding.py) استعمل requirements.txt كاملاً.
+
+fastapi==0.141.1
+starlette==1.6.0
+uvicorn==0.52.4
+pydantic==2.13.5
+
+numpy==2.4.6
+qdrant-client==1.19.1
+httpx==0.28.1
+modal==1.7.0

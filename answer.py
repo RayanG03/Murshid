@@ -8,8 +8,9 @@
 لا إعادة صياغة للسؤال ولا معاملة خاصة لأسئلة المواعيد: التقويم مقطّع حدثاً حدثاً
 (chunk.py)، فسطر الموعد مقطع عادي يصل إليه البحث، ويرفعه المرتِّب إن سأل الطالب عن موعد.
 
-كل سؤال يُسجَّل سطراً في logs/requests.jsonl مع كلفته. رسالة نموذج الإجابة وفحص ردها
-في prompt_parts.py.
+كل سؤال يُسجَّل بسؤاله وجوابه وكلفته في logs/requests.db (request_db.py)، وسطراً في
+logs/requests.jsonl احتياطاً. الأسئلة التي فشلت تُسجَّل أيضاً مع الخطأ.
+رسالة نموذج الإجابة وفحص ردها في prompt_parts.py.
 
 التشغيل:
     python answer.py "كم إنذاراً يؤدي إلى الفصل؟" --university KAU
@@ -21,6 +22,7 @@ import hashlib
 import json
 import logging
 import re
+import sqlite3
 import sys
 import time
 from datetime import datetime
@@ -28,6 +30,7 @@ from pathlib import Path
 
 import config
 import openrouter
+import request_db
 from prompt_parts import (
     REFUSAL,
     build_prompt,
@@ -41,6 +44,8 @@ from retrieve import Retriever
 
 logger = logging.getLogger(__name__)
 REQUEST_LOG = logging.getLogger("rag.requests")
+# ملف SQLite للسجل؛ None حتى يُستدعى setup_request_log (فلا تكتب الاختبارات فيه)
+REQUEST_DB: Path | None = None
 
 MISSING_UNIVERSITY = "الرجاء تحديد الجامعة (KSU أو KAU) قبل السؤال."
 CHINESE_JAPANESE_KOREAN = re.compile(r"[぀-ヿ㐀-䶿一-鿿가-힯]")
@@ -52,8 +57,12 @@ def load_prompt(path: Path) -> str:
     return path.read_text(encoding="utf-8").strip()
 
 
-def setup_request_log(path: Path = config.REQUEST_LOG_FILE) -> None:
-    """يكتب سطر JSON لكل سؤال في logs/requests.jsonl (يُستدعى مرة عند التشغيل)."""
+def setup_request_log(
+    path: Path = config.REQUEST_LOG_FILE, db_path: Path = config.REQUEST_DB_FILE
+) -> None:
+    """يسجّل كل سؤال في logs/requests.db وسطراً في logs/requests.jsonl (مرة عند التشغيل)."""
+    global REQUEST_DB
+    REQUEST_DB = db_path
     if REQUEST_LOG.handlers:
         return
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -229,7 +238,12 @@ class Answerer:
             "cost": retrieval["cost"],
         }
         if hits:
-            generated = self.generate_answer(question, hits, history)
+            try:
+                generated = self.generate_answer(question, hits, history)
+            except Exception as error:
+                seconds = time.time() - started
+                log_request(question, university, result, hits, len(history), seconds, error)
+                raise
             cited = cited_passages(generated["answer"], len(hits))
             refused = is_refusal(generated["answer"])
             greeting = is_greeting(generated["answer"])
@@ -256,11 +270,14 @@ def log_request(
     hits: list[dict],
     history_turns: int,
     seconds: float,
+    error: Exception | None = None,
 ) -> None:
+    """سؤال وجوابه في requests.db وسطر في requests.jsonl. فشل الكتابة لا يوقف الإجابة."""
     record = {
         "time": datetime.now().isoformat(timespec="seconds"),
         "university": university,
         "question": question,
+        "answer": None if error else result["answer"],
         "history_turns": history_turns,
         "search_query": result["search_query"],
         "reranked": result["reranked"],
@@ -268,10 +285,17 @@ def log_request(
         "chunk_ids": [hit["chunk_id"] for hit in hits],
         "model_used": result["model_used"],
         "seconds": round(seconds, 1),
-        "refused": result["refused"],
+        "refused": None if error else result["refused"],
+        "grounded": None if error else result["grounded"],
         "cost": round(result["cost"], 6),
+        "error": str(error) if error else None,
     }
     REQUEST_LOG.info(json.dumps(record, ensure_ascii=False))
+    if REQUEST_DB is not None:
+        try:
+            request_db.save(record, REQUEST_DB)
+        except sqlite3.Error:
+            logger.exception("تعذّر حفظ السؤال في %s", REQUEST_DB)
 
 
 def main() -> None:
