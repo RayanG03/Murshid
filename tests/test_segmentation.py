@@ -4,6 +4,9 @@
     python -m pytest tests/test_segmentation.py
 """
 
+import pytest
+
+import config
 from chunk import build_chunks
 from bs4 import BeautifulSoup
 
@@ -17,6 +20,13 @@ from parse import (
 from table_fixes import one_table_per_college
 
 LONG_TEXT = "يجوز للطالب أن يتقدم بطلبه وفق الشروط المعتمدة. " * 12
+
+
+@pytest.fixture(autouse=True)
+def split_every_guide(monkeypatch: pytest.MonkeyPatch) -> None:
+    """أدلة هذه الاختبارات قصيرة لتختبر التقطيع على العناوين، وهو ما يجري في الأدلة الطويلة؛
+    فيُطفأ هنا جمع الدليل القصير في مقطع واحد (يختبره tests/test_chunk.py)."""
+    monkeypatch.setattr(config, "WHOLE_GUIDE_MAX", 0)
 
 
 def make_guide(blocks: list[dict]) -> dict:

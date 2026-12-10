@@ -27,6 +27,7 @@ from bs4 import BeautifulSoup, Tag
 import config
 import curated_fixes
 import table_fixes
+from arabic_text import ONES, TENS
 
 HTML_PARSER = "lxml" if find_spec("lxml") else "html.parser"
 
@@ -307,6 +308,172 @@ DOCS = [
         source_url="https://cas.ksu.edu.sa/ar/node/3068",
     ),
     dict(
+        uni="KSU",
+        slug="injliziya_lajna",
+        src="ksu_english_exemption_committee.txt",
+        src_dir=config.WEB_SOURCES_DIR,
+        out="result_الإعفاء_من_الإنجليزية_لجنة_التقييم_KSU.txt",
+        title="الإعفاء من مقررات اللغة الإنجليزية — لجنة الاختبارات والتقييم (السنة الأولى المشتركة)",
+        version="آخر تحديث للصفحة: ديسمبر 7, 2026",
+        doc_type="دليل",
+        source_url="https://cfy.ksu.edu.sa/ar/node/1416",
+    ),
+    dict(
+        uni="KSU",
+        slug="injliziya_ielts",
+        src="ksu_english_exemption_ielts.txt",
+        src_dir=config.WEB_SOURCES_DIR,
+        out="result_الإعفاء_من_الإنجليزية_الآيلتس_KSU.txt",
+        title="الإعفاء من مقرر اللغة الإنجليزية بدرجة الآيلتس — السنة الأولى المشتركة",
+        version="الأسئلة الشائعة لبرنامج طموح (بلا تاريخ تحديث)",
+        doc_type="دليل",
+        source_url="https://fy.ksu.edu.sa/Tamooh",
+    ),
+    # ملفات PDF الأربعة التالية طبقة نصها مكسورة؛ نُسخ نصها يدوياً من صور الصفحات
+    # (data/source_pdfs/ksu/) لا عبر ocr_pdf.py، فلا تُضف إلى PDFS هناك كي لا يُكتب فوقها.
+    dict(
+        uni="KSU",
+        slug="huquq",
+        src="وثيقة حقوق والتزامات الطالب الجامعي KSU.txt",
+        out="result_وثيقة_حقوق_والتزامات_الطالب_KSU.txt",
+        title="وثيقة حقوق والتزامات الطالب الجامعي بجامعة الملك سعود",
+        version="نسخة عمادة شؤون الطلاب المنشورة 2026-11",
+        doc_type="لائحة",
+        source_url=(
+            "https://sa.ksu.edu.sa/sites/default/files/sa_ksu_edu_sa/2026-11/"
+            "%D9%88%D8%AB%D9%8A%D9%82%D8%A9-%D8%AD%D9%82%D9%88%D9%82-%D9%88%D8%A7%D9%84%D8%AA"
+            "%D8%B2%D8%A7%D9%85%D8%A7%D8%AA-%D8%A7%D9%84%D8%B7%D8%A7%D9%84%D8%A8-%D8%A7%D9%84"
+            "%D8%AC%D8%A7%D9%85%D8%B9%D9%8A.pdf"
+        ),
+    ),
+    dict(
+        uni="KSU",
+        slug="iskan_laiha",
+        src="لائحة الإقامة بالسكن الطلابي KSU.txt",
+        out="result_لائحة_الإقامة_بالسكن_الطلابي_KSU.txt",
+        title="ملخص لائحة الإقامة بالسكن الطلابي بجامعة الملك سعود",
+        version="نسخة 2025-07-28 (منشورة على موقع عمادة شؤون الطلاب 2026-11)",
+        doc_type="لائحة",
+        source_url=(
+            "https://sa.ksu.edu.sa/sites/default/files/sa_ksu_edu_sa/2026-11/"
+            "%D9%85%D9%84%D8%AE%D8%B5-%D9%84%D8%A7%D9%8A%D9%94%D8%AD%D8%A9-%D8%A7%D9%84%D8%A7"
+            "%D9%95%D9%82%D8%A7%D9%85%D8%A9-%D8%A8%D8%A7%D9%84%D8%B3%D9%83%D9%86-%D8%A7%D9%84"
+            "%D8%B7%D9%84%D8%A7%D8%A8%D9%8A.pdf"
+        ),
+    ),
+    dict(
+        uni="KSU",
+        slug="taqyim",
+        src="سياسة تقييم تعلم الطلاب 1447 KSU.txt",
+        out="result_سياسة_تقييم_تعلم_الطلاب_KSU.txt",
+        title="سياسة تقييم تعلم الطلاب في جامعة الملك سعود",
+        version="1447هـ — اعتمدها المجلس الأكاديمي في 1447/1/20هـ (القرار 46/11/8)",
+        doc_type="لائحة",
+        source_url=(
+            "https://vrea.ksu.edu.sa/sites/vrea.ksu.edu.sa/files/users/user204/"
+            "%D8%B3%D9%8A%D8%A7%D8%B3%D8%A9%20%D8%AA%D9%82%D9%8A%D9%8A%D9%85%20%D8%AA%D8%B9%D9%84"
+            "%D9%85%20%D8%A7%D9%84%D8%B7%D9%84%D8%A7%D8%A8%20%281%29.pdf"
+        ),
+    ),
+    dict(
+        uni="KSU",
+        slug="ziy",
+        src="ضوابط الزي والمظهر العام KSU.txt",
+        out="result_ضوابط_الزي_والمظهر_العام_KSU.txt",
+        title="ضوابط الزي والمظهر العام في جامعة الملك سعود",
+        version="بناءً على الأمر الملكي رقم (75072) وتاريخ 1445/10/17هـ",
+        doc_type="لائحة",
+        source_url="https://vrea.ksu.edu.sa/sites/vrea.ksu.edu.sa/files/users/user204/ksuvpea.pdf",
+    ),
+    dict(
+        uni="KSU",
+        slug="takhsis",
+        src="ksu_cfy_allotment.txt",
+        src_dir=config.WEB_SOURCES_DIR,
+        out="result_ضوابط_التخصيص_KSU.txt",
+        title="ضوابط التخصيص في الكليات بعد السنة الأولى المشتركة",
+        version="آخر تحديث للصفحة: يناير 18, 2026",
+        doc_type="دليل",
+        source_url="https://dar.ksu.edu.sa/ar/CommonAllotment",
+    ),
+    dict(
+        uni="KSU",
+        slug="takhsis_muadalat",
+        src="ksu_cfy_allotment_rates.txt",
+        src_dir=config.WEB_SOURCES_DIR,
+        out="result_معدلات_التخصيص_KSU.txt",
+        title="معدلات التخصيص في الكليات بعد السنة الأولى المشتركة لخمس سنوات",
+        version="آخر تحديث للصفحة: يونيو 21, 2026 (يشمل 2025-2026م)",
+        doc_type="دليل",
+        source_url="https://dar.ksu.edu.sa/ar/node/771",
+    ),
+    dict(
+        uni="KSU",
+        slug="tahwil_masarat",
+        src="ksu_cfy_path_transfer.txt",
+        src_dir=config.WEB_SOURCES_DIR,
+        out="result_التحويل_بين_المسارات_KSU.txt",
+        title="التحويل بين مسارات السنة الأولى المشتركة",
+        version="آخر تحديث للصفحة: أغسطس 8, 2026",
+        doc_type="دليل",
+        source_url="https://dar.ksu.edu.sa/ar/CommonPathTransfer",
+    ),
+    dict(
+        uni="KSU",
+        slug="khitat_masarat",
+        src="ksu_cfy_study_plans.txt",
+        src_dir=config.WEB_SOURCES_DIR,
+        out="result_خطط_مسارات_السنة_الأولى_KSU.txt",
+        title="الخطط الدراسية لمسارات السنة الأولى المشتركة",
+        version="آخر تحديث للصفحة: نوفمبر 24, 2026",
+        doc_type="دليل",
+        source_url="https://dar.ksu.edu.sa/ar/PrepPlans",
+    ),
+    dict(
+        uni="KSU",
+        slug="iskan_khadamat",
+        src="ksu_housing_services.txt",
+        src_dir=config.WEB_SOURCES_DIR,
+        out="result_خدمات_الإسكان_KSU.txt",
+        title="الإسكان الطلابي: الخدمات وبيانات التواصل",
+        version="بلا تاريخ تحديث (اطلاع ديسمبر 2026)",
+        doc_type="دليل",
+        source_url="https://sa.ksu.edu.sa/sa-housing",
+    ),
+    dict(
+        uni="KSU",
+        slug="iyadat",
+        src="ksu_student_clinics.txt",
+        src_dir=config.WEB_SOURCES_DIR,
+        out="result_العيادات_الطبية_KSU.txt",
+        title="الخدمات الطبية الصحية للطالب: مواقع العيادات",
+        version="آخر تحديث للصفحة: مايو 28, 2024",
+        doc_type="دليل",
+        source_url="https://vrea.ksu.edu.sa/ar/node/2989",
+    ),
+    dict(
+        uni="KSU",
+        slug="irshad",
+        src="ksu_counseling_center.txt",
+        src_dir=config.WEB_SOURCES_DIR,
+        out="result_مركز_الإرشاد_والتوجيه_KSU.txt",
+        title="مركز الإرشاد والتوجيه الطلابي",
+        version="بلا تاريخ تحديث (اطلاع ديسمبر 2026)",
+        doc_type="دليل",
+        source_url="https://sa.ksu.edu.sa/sa-ccg",
+    ),
+    dict(
+        uni="KSU",
+        slug="andiya",
+        src="ksu_student_clubs.txt",
+        src_dir=config.WEB_SOURCES_DIR,
+        out="result_الأندية_الطلابية_KSU.txt",
+        title="الأندية الطلابية",
+        version="بلا تاريخ تحديث (اطلاع ديسمبر 2026)",
+        doc_type="دليل",
+        source_url="https://sa.ksu.edu.sa/sa-clubs",
+    ),
+    dict(
         uni="KAU",
         slug="dirasa",
         src="لائحة الدراسة والاختبارات للمرحلة KAU.txt",
@@ -482,7 +649,10 @@ APPENDIX_NUMBER = re.compile(r"^(?:الملحق|ملحق)\s*\(\s*([٠-٩\d]+)\s*
 APPENDIX_WORD = re.compile(r"^(?:الملحق|ملحق)\s+([ء-ي]+)\s*(.{0,60})$")
 EXEC_RULE = re.compile(r"^القاعدة\s+التنفيذية\s+للمادة\s+([؀-ۿ\s]{1,45})$")
 EXEC_RULES_GROUP = re.compile(r"^(?:القواعد|القاعدة|قاعدة)\s+(?:التنفيذية|الإجرائية|تنفيذية)\b")
-ARTICLE_WORD = re.compile(r"^المادة\s+([؀-ۿ\s]{1,45}?)\s*[:：]?$")
+# يقبل «المادة الأولى» و«المادة الأولى:» و«المادة الأولى: التعريفات» (العنوان بعد النقطتين
+# كما في سياسة تقييم تعلم الطلاب وضوابط الزي؛ النقطتان ليستا من نطاق الحروف العربية فلا
+# يدخل العنوان في رقم المادة).
+ARTICLE_WORD = re.compile(r"^المادة\s+([؀-ۿ\s]{1,45}?)\s*(?:[:：]\s*[^:：]{0,80})?$")
 ARTICLE_NUMBER = re.compile(r"^مادة\s*\(\s*([٠-٩\d]+)\s*\)$")
 ORDINAL_WORDS = (
     r"(?:[أا]ولا|[أا]ولاً|[أا]ولًا|ثانيا|ثانياً|ثانيًا|ثالثا|ثالثاً|ثالثًا|رابعا|"
@@ -490,53 +660,6 @@ ORDINAL_WORDS = (
     r"تاسعا|تاسعاً|عاشرا|عاشراً)"
 )
 ORDINAL_MARK = re.compile(rf"^{ORDINAL_WORDS}\s*[:ـ]")
-
-ONES = {
-    "الأولى": 1,
-    "الأول": 1,
-    "الحادية": 1,
-    "الحادي": 1,
-    "الواحدة": 1,
-    "الواحد": 1,
-    "الثانية": 2,
-    "الثاني": 2,
-    "الثالثة": 3,
-    "الثالث": 3,
-    "الرابعة": 4,
-    "الرابع": 4,
-    "الخامسة": 5,
-    "الخامس": 5,
-    "السادسة": 6,
-    "السادس": 6,
-    "السابعة": 7,
-    "السابع": 7,
-    "الثامنة": 8,
-    "الثامن": 8,
-    "التاسعة": 9,
-    "التاسع": 9,
-    "العاشرة": 10,
-    "العاشر": 10,
-}
-TENS = {
-    "عشرة": 10,
-    "عشر": 10,
-    "العشرون": 20,
-    "العشرين": 20,
-    "الثلاثون": 30,
-    "الثلاثين": 30,
-    "الأربعون": 40,
-    "الأربعين": 40,
-    "الخمسون": 50,
-    "الخمسين": 50,
-    "الستون": 60,
-    "الستين": 60,
-    "السبعون": 70,
-    "السبعين": 70,
-    "الثمانون": 80,
-    "الثمانين": 80,
-    "التسعون": 90,
-    "التسعين": 90,
-}
 
 TRANSFER_COLLEGES = 21
 BANNER_LINE = re.compile(r"^=+$")
@@ -1156,6 +1279,7 @@ def read_blocks(doc: dict) -> list[dict]:
             block.pop("list", None)
     blocks = table_fixes.apply(doc["uni"], doc["slug"], blocks)
     blocks = curated_fixes.remove_screenshots(doc["src"], blocks)
+    blocks = curated_fixes.remove_dropped_blocks(doc["src"], blocks)
     clean_spaces(blocks)
     curated_fixes.mark_text_fixes(doc["src"], blocks)
     return curated_fixes.manual_intro_blocks(doc["src"]) + blocks

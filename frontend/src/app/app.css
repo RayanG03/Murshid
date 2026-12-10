@@ -204,6 +204,8 @@ button:focus-visible, .input:focus-visible, [role='button']:focus-visible {
 .row:not(.me) .bubble { background: var(--surface); border: 1px solid var(--border); color: var(--ink); border-start-start-radius: 5px; }
 .row.me .bubble { background: linear-gradient(140deg, var(--accent), var(--accent-2)); color: #fff; border-start-end-radius: 5px; }
 .bubble .text { margin: 0; white-space: pre-line; }
+/* الإجابة المنسقة HTML: المسافات بين الوسوم ليست أسطراً */
+.bubble .answer-md { white-space: normal; }
 .row .bubble.error { background: #fdeaea; border: 1px solid #f3c9c9; color: #b91c1c; }
 .time { font-size: calc(10.5px * var(--fs)); color: var(--ink-3); margin-top: 5px; padding-inline: 4px; }
 

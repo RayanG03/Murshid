@@ -217,7 +217,10 @@
           <div class="msg">
             <span class="who">{{ m.role === 'bot' ? 'مُرشِد' : 'أنت' }}</span>
             <div class="bubble" [class.error]="m.isError">
-              @if (m.role === 'bot' && m.sources?.length) {
+              @if (m.role === 'bot' && m.html) {
+                <div class="text answer-md" [attr.data-msg]="m.id" [innerHTML]="answerHtml(m.html)"
+                     (click)="onAnswerClick($event, m.id)"></div>
+              } @else if (m.role === 'bot' && m.sources?.length) {
                 <p class="text">@for (pt of parts(m.text); track $index) {@if (pt.ref) {<button
                       type="button"
                       class="cite"

@@ -159,8 +159,85 @@ def test_each_calendar_event_is_its_own_chunk() -> None:
     ]
 
 
+def test_start_and_end_of_one_event_share_a_chunk() -> None:
+    from chunk import build_chunks
+
+    doc = calendar_doc("تقويم")
+    doc["blocks"][0]["rows"] = [
+        ["بداية إجازة الخريف", "الأحد", "2026/11/22"],
+        ["بداية الدراسة بعد إجازة الخريف", "الأحد", "2026/11/29"],
+        ["أسبوع التعزيز الأكاديمي", "الأحد", "2026/12/06"],
+        ["بداية الاختبارات النهائية", "الأحد", "2026/12/13"],
+        ["نهاية الاختبارات النهائية", "السبت", "2026/12/26"],
+    ]
+    events = build_chunks(doc)[1:]
+    assert [chunk["chunk_id"][-4:] for chunk in events] == ["_r01", "_r03", "_r04"]
+    assert events[0]["body"].splitlines() == [
+        "الحدث: بداية إجازة الخريف؛ اليوم: الأحد؛ التاريخ: 2026/11/22.",
+        "الحدث: بداية الدراسة بعد إجازة الخريف؛ اليوم: الأحد؛ التاريخ: 2026/11/29.",
+    ]
+    assert "2026/12/13" in events[2]["body"] and "2026/12/26" in events[2]["body"]
+
+
 def test_other_documents_keep_table_rows_together() -> None:
     from chunk import build_chunks, is_event_line
 
     assert len(build_chunks(calendar_doc("دليل"))) == 1
     assert not is_event_line("المادة: نص بلا فاصلة منقوطة")
+
+
+def guide_doc(paragraph: str, doc_type: str = "دليل") -> dict:
+    return {
+        "uni": "KSU",
+        "slug": "lajna",
+        "title": "لجنة الاختبارات",
+        "doc_type": doc_type,
+        "source_file": "lajna.txt",
+        "blocks": [
+            {"t": "h", "kind": "sub", "text": "لجنة الاختبارات والتقييم"},
+            {"t": "p", "text": "المصدر: صفحة اللجنة"},
+            {"t": "h", "kind": "sub", "text": "مهام اللجنة"},
+            {"t": "p", "text": paragraph},
+            {"t": "h", "kind": "sub", "text": "تواصل معنا"},
+            {"t": "p", "text": "فرع الطلاب – المبنى العلمي – مكتب 2325"},
+        ],
+    }
+
+
+def test_short_guide_stays_one_chunk_with_its_headings() -> None:
+    from chunk import build_chunks
+
+    [chunk] = build_chunks(guide_doc("البت في طلبات الإعفاء بالموافقة من عدمه."))
+    assert chunk["article_label"] == "لجنة الاختبارات والتقييم"
+    assert chunk["body"].splitlines() == [
+        "المصدر: صفحة اللجنة",
+        "مهام اللجنة",
+        "البت في طلبات الإعفاء بالموافقة من عدمه.",
+        "تواصل معنا",
+        "فرع الطلاب – المبنى العلمي – مكتب 2325",
+    ]
+
+
+def test_long_guide_is_still_split_at_its_headings() -> None:
+    import config
+    from chunk import build_chunks
+
+    chunks = build_chunks(guide_doc("ك" * config.MAX_CHARS))
+    assert [chunk["article_label"] for chunk in chunks] == [
+        "لجنة الاختبارات والتقييم",
+        "مهام اللجنة",
+        "تواصل معنا",
+    ]
+
+
+def test_regulation_articles_are_not_merged() -> None:
+    from chunk import build_chunks
+
+    doc = guide_doc("نص", doc_type="لائحة")
+    doc["blocks"] = [
+        {"t": "h", "kind": "article", "no": 1, "text": "المادة الأولى"},
+        {"t": "p", "text": "نص المادة الأولى."},
+        {"t": "h", "kind": "article", "no": 2, "text": "المادة الثانية"},
+        {"t": "p", "text": "نص المادة الثانية."},
+    ]
+    assert [chunk["chunk_id"][-6:] for chunk in build_chunks(doc)] == ["art001", "art002"]

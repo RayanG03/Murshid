@@ -11,4 +11,6 @@ pydantic==2.13.5
 numpy==2.4.6
 qdrant-client==1.19.1
 httpx==0.28.1
+# تحويل نص الإجابة (Markdown) إلى HTML للواجهة — answer_format.py
+markdown-it-py==4.3.0
 modal==1.7.0

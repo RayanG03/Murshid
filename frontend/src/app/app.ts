@@ -1,5 +1,6 @@
-import { Component, signal, computed, effect, ElementRef, viewChild } from '@angular/core';
+import { Component, signal, computed, effect, inject, ElementRef, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 
 // مصدر واحد يرجّعه الباك اند مع الإجابة
 export interface Source {
@@ -13,6 +14,8 @@ interface ChatMessage {
   id: number;
   role: 'user' | 'bot';
   text: string;
+  // الإجابة بعد تنسيقها في الخادم (answer_format.py): جداول وخط عريض ونقاط وأزرار المصادر
+  html?: string;
   time: string;
   isError?: boolean;
   sources?: Source[];
@@ -27,6 +30,7 @@ interface University {
 
 interface AskResult {
   answer: string;
+  html?: string;
   sources: Source[];
 }
 
@@ -61,6 +65,10 @@ export class App {
 
   // إذا ما لقى صورة الشعار يرجع للرمز النصي
   readonly logoFailed = signal<Record<string, boolean>>({});
+
+  private readonly sanitizer = inject(DomSanitizer);
+  // HTML موثوق لكل نص مرة واحدة: كائن جديد في كل دورة يجعل Angular يعيد كتابة الإجابة كل مرة
+  private readonly trustedHtml = new Map<string, SafeHtml>();
 
   // المصدر المفتوح حالياً
   readonly openSrc = signal<{ msgId: number; index: number } | null>(null);
@@ -129,6 +137,20 @@ export class App {
       }, 0);
     });
 
+    // زر المصدر المفتوح يتلوّن داخل الإجابات المنسقة (أزرارها من الخادم لا من القالب)
+    effect(() => {
+      const cur = this.openSrc();
+      this.messages();
+      setTimeout(() => {
+        document.querySelectorAll<HTMLElement>('.answer-md[data-msg]').forEach((box) => {
+          box.querySelectorAll<HTMLElement>('.cite[data-ref]').forEach((btn) => {
+            const on = !!cur && cur.msgId === +box.dataset['msg']! && cur.index === +btn.dataset['ref']!;
+            btn.classList.toggle('on', on);
+          });
+        });
+      }, 0);
+    });
+
     // حفظ المحادثات في المتصفّح
     effect(() => {
       this.saveHistory(this.history());
@@ -157,6 +179,22 @@ export class App {
     }
     if (last < text.length) out.push({ text: text.slice(last) });
     return out;
+  }
+
+  /** HTML الإجابة كما نسّقه الخادم. نصه مأمون هناك: markdown-it يُظهر أي وسم من النموذج نصاً */
+  answerHtml(html: string): SafeHtml {
+    let safe = this.trustedHtml.get(html);
+    if (!safe) {
+      safe = this.sanitizer.bypassSecurityTrustHtml(html);
+      this.trustedHtml.set(html, safe);
+    }
+    return safe;
+  }
+
+  /** نقرة داخل الإجابة المنسقة: إن كانت على رقم مصدر يُفتح المصدر */
+  onAnswerClick(event: MouseEvent, msgId: number): void {
+    const btn = (event.target as HTMLElement).closest<HTMLElement>('.cite[data-ref]');
+    if (btn) this.toggleSource(msgId, +btn.dataset['ref']!);
   }
 
   toggleSource(msgId: number, index: number): void {
@@ -266,7 +304,7 @@ export class App {
       const res = await this.ask(question);
       this.messages.update((m) => [
         ...m,
-        { id: this.uid(), role: 'bot', text: res.answer, time: this.time(), sources: res.sources },
+        { id: this.uid(), role: 'bot', text: res.answer, html: res.html, time: this.time(), sources: res.sources },
       ]);
     } catch {
       this.messages.update((m) => [...m, this.errorMsg()]);
@@ -297,7 +335,7 @@ export class App {
       const res = await this.ask(q);
       this.messages.update((m) => [
         ...m,
-        { id: this.uid(), role: 'bot', text: res.answer, time: this.time(), sources: res.sources },
+        { id: this.uid(), role: 'bot', text: res.answer, html: res.html, time: this.time(), sources: res.sources },
       ]);
     } catch {
       this.messages.update((m) => [...m, this.errorMsg()]);
@@ -328,7 +366,7 @@ export class App {
       const res = await this.ask(q);
       this.messages.update((l) =>
         l.map((x) =>
-          x.id === m.id ? { ...x, text: res.answer, sources: res.sources, time: this.time() } : x,
+          x.id === m.id ? { ...x, text: res.answer, html: res.html, sources: res.sources, time: this.time() } : x,
         ),
       );
     } catch {
@@ -482,6 +520,7 @@ export class App {
             id: m.id ?? this.uid(),
             role: m.role,
             text: m.text,
+            html: typeof m.html === 'string' ? m.html : undefined,
             time: m.time,
             isError: m.isError ?? false,
             sources: m.sources ?? [],
@@ -525,6 +564,7 @@ export class App {
       const raw: any[] = [...(data.sources ?? [])].sort((a, b) => (a.n ?? 0) - (b.n ?? 0));
       return {
         answer: data.answer ?? 'لم يصل رد من النظام.',
+        html: data.answer_html ?? undefined,
         sources: raw.map((s) => ({
           title: [s.doc_title, s.label].filter(Boolean).join(' — '),
           snippet: s.body,

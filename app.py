@@ -22,6 +22,7 @@ from pydantic import BaseModel
 
 import config
 from answer import MISSING_UNIVERSITY, Answerer, setup_request_log
+from answer_format import answer_html
 from prompt_parts import source_cards
 
 logger = logging.getLogger(__name__)
@@ -121,7 +122,7 @@ def answer(query: Query) -> dict:
     if problem:
         return {"answer": problem, "error": True, "sources": [], "cited": [], "grounded": False}
     try:
-        return get_answerer().ask(
+        result = get_answerer().ask(
             query.question.strip(),
             query.university,
             query.k,
@@ -130,6 +131,8 @@ def answer(query: Query) -> dict:
     except RuntimeError as error:
         logger.warning("تعذّرت الإجابة: %s", error)
         return {"answer": str(error), "error": True, "sources": [], "cited": [], "grounded": False}
+    numbers = {source["n"] for source in result.get("sources", [])}
+    return {**result, "answer_html": answer_html(result["answer"], numbers)}
 
 
 # ملفات واجهة Angular (main-*.js و styles-*.css والشعارات). يُركَّب بعد كل المسارات أعلاه

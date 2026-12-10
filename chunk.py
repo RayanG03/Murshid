@@ -13,6 +13,9 @@
 
 التقويم حدثٌ في كل مقطع: جدول الفصل كله في مقطع واحد فيه عشرون حدثاً متجهه عام، فتسبقه
 مقاطع شروط الإجراء نفسه عند سؤال «متى أقدم على التحويل؟»؛ سطر الحدث وحده يطابق السؤال.
+إلا طرفي الحدث الواحد: «بداية X» مع «نهاية X» أو «بداية الدراسة بعد X» في مقطع واحد، وإلا
+احتاج سؤال «مواعيد الاختبارات النهائية» ستة مقاطع (بداية ونهاية لكل فصل) والبحث يرجع أربعة.
+جُرّب على 29 سؤال مواعيد: الأزواج 98% من التواريخ، والحدث وحده 91%، والفصل كله 79%.
 
 التشغيل:
     python chunk.py        ثم python embedding.py
@@ -40,9 +43,12 @@ KIND_NAMES = {
     "preamble": "مقدمة",
     "entry": "قسم",
 }
+LEAD_END_WORDS = re.compile(r"(?:التالية|التالي|الآتية|الآتي)\.?$")
 STUB_HINTS = ("اضغط هنا", "إضغط هنا", "الرابط أدناه", ".pdf")
 CALENDAR_TYPE = "تقويم"
 EVENT_PREFIXES = (normalize("الحدث"), normalize("الحركة الأكاديمية"))
+EVENT_START = normalize("بداية ")
+EVENT_END_PREFIXES = (normalize("نهاية "), normalize("بداية الدراسة بعد "))
 EMPTY_CELL = {"", "-", "–", "∅"}
 
 RULING_WORDS = re.compile(
@@ -280,12 +286,15 @@ def is_heading_only(unit: dict) -> bool:
     («التميز الأكاديمي للبرامج الدراسية» ثم «برامج وشروط قبول الطلبة المتميزين أكاديمياً:»).
     الفقرة الطويلة التي تنتهي بنقطتين («… فيما يلي تفاصيل خيارات القبول المتاحة:») محتوى،
     فتبقى وحدها ولا تُلصق فوق المجموعة الأولى بعدها.
+    جملة تنتهي بـ«التالية/الآتية» تعلن قائمة كالنقطتين: «اعتمد المجلس الأكاديمي ضوابط التخصيص…
+    حسب الشروط والضوابط التالية» بقيت مقطعاً وحدها بلا ضابط واحد، والضوابط في الوحدات بعدها.
     """
     for item in unit["items"]:
         if item["kind"] == "sub":
             continue
-        is_lead = item["text"].rstrip().endswith(":") and len(item["text"]) <= config.LEAD_MAX
-        if not is_lead:
+        text = item["text"].rstrip()
+        announces_list = text.endswith(":") or bool(LEAD_END_WORDS.search(text))
+        if not (announces_list and len(text) <= config.LEAD_MAX):
             return False
     return True
 
@@ -531,7 +540,33 @@ def document_units(doc: dict) -> list[dict]:
     units = units_from_blocks(doc["blocks"], has_structure)
     if not has_structure:
         units = attach_empty_headings(units)
+        if doc["doc_type"] != CALENDAR_TYPE:
+            limit = min(config.WHOLE_GUIDE_MAX, doc.get("max_chars", config.MAX_CHARS))
+            units = whole_short_guide(units, limit)
     return units
+
+
+def unit_size(unit: dict) -> int:
+    return len(unit["label"] or "") + sum(len(item["text"]) for item in unit["items"])
+
+
+def whole_short_guide(units: list[dict], max_chars: int) -> list[dict]:
+    """دليل بلا مواد يتسع كله لمقطع واحد يبقى مقطعاً واحداً، وعناوينه أسطر داخله.
+
+    صفحة لجنة الاختبارات والتقييم (1573 حرفاً) قُطّعت على عناوينها خمسة مقاطع، أقصرها 84
+    حرفاً بلا معلومة، ففُصل «اللجنة تبت في طلبات الإعفاء» عن «تواصل معنا»: سؤال قبول
+    الإعفاء وجد المهام ولم يجد أين يراجع. العنوان حد مقطع لأن المقطع لا يتسع للصفحة؛
+    فإن اتسع لها فالتقطيع يفصل ما يُقرأ معاً. اللوائح (بمواد) والتقويم لا يمرّان من هنا،
+    والدليل الأطول من config.WHOLE_GUIDE_MAX يُقطّع على عناوينه كما كان.
+    """
+    if len(units) < 2 or sum(unit_size(unit) for unit in units) > max_chars:
+        return units
+    whole = units[0]
+    for unit in units[1:]:
+        if unit["label"]:
+            whole["items"].append({"kind": "sub", "text": unit["label"]})
+        whole["items"] += unit["items"]
+    return [whole]
 
 
 def review_notes(doc: dict) -> list[str]:
@@ -575,6 +610,35 @@ def is_event_line(text: str) -> bool:
     return bool(rest.split("؛", 1)[0].strip())
 
 
+def event_name(text: str) -> str:
+    """اسم الحدث مطبّعاً: ما بين النقطتين وأول فاصلة منقوطة."""
+    return normalize(text.strip().partition(":")[2].split("؛", 1)[0].strip())
+
+
+def paired_events(events: list[dict]) -> list[tuple[int, list[dict]]]:
+    """أحداث القسم مجموعات: «بداية X» مع «نهاية X» أو «بداية الدراسة بعد X» إن وُجد بعده،
+    وغيرهما وحده. رقم المجموعة رقم حدثها الأول، فلا تتغير أرقام بقية الأحداث."""
+    positions = {event_name(item["text"]): index for index, item in enumerate(events)}
+    partners = {}
+    for index, item in enumerate(events):
+        name = event_name(item["text"])
+        if index in partners.values() or not name.startswith(EVENT_START):
+            continue
+        rest = name[len(EVENT_START) :]
+        for prefix in EVENT_END_PREFIXES:
+            other = positions.get(prefix + rest)
+            if other is not None and other > index and other not in partners.values():
+                partners[index] = other
+                break
+    groups = []
+    for index, item in enumerate(events):
+        if index in partners.values():
+            continue
+        group = [item] if index not in partners else [item, events[partners[index]]]
+        groups.append((index + 1, group))
+    return groups
+
+
 def build_chunks(doc: dict) -> list[dict]:
     units = document_units(doc)
     chunks = []
@@ -595,8 +659,8 @@ def build_chunks(doc: dict) -> list[dict]:
                 chunk = make_chunk(doc, unit, part, part_number, len(parts), chunk_id)
                 if chunk:
                     chunks.append(chunk)
-        for number, item in enumerate(events, 1):
-            chunk = make_chunk(doc, unit, [item], 1, 1, f"{base_id}_r{number:02d}")
+        for number, group in paired_events(events):
+            chunk = make_chunk(doc, unit, group, 1, 1, f"{base_id}_r{number:02d}")
             if chunk:
                 chunks.append(chunk)
 

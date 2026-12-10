@@ -107,6 +107,8 @@ def chat(
     max_tokens: int,
     temperature: float,
     retries: int = config.CHAT_RETRIES,
+    timeout: int = config.CHAT_TIMEOUT,
+    reasoning: bool | None = None,
 ) -> dict:
     """رد النموذج: {"content": النص، "model": النموذج، "cost": الكلفة بالدولار}.
 
@@ -119,8 +121,11 @@ def chat(
         "max_tokens": max_tokens,
         "usage": {"include": True},
     }
+    if reasoning is not None:
+        # None: يترك النموذج على إعداده؛ False: بلا تفكير قبل الرد (أسرع، ولا يستهلك max_tokens)
+        payload["reasoning"] = {"enabled": reasoning}
     status, body = send_with_retries(
-        config.OPENROUTER_CHAT_URL, payload, config.CHAT_TIMEOUT, retries
+        config.OPENROUTER_CHAT_URL, payload, timeout, retries
     )
     if status == NO_CREDIT_STATUS:
         raise NoCreditError(f"رصيد OpenRouter لا يكفي لـ {model} — اشحن الرصيد")
