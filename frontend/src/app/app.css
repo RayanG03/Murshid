@@ -1,6 +1,9 @@
 :host {
   display: block;
+  /* dvh: الارتفاع الظاهر فعلاً في الجوال بعد أشرطة المتصفح، وvh احتياط للمتصفحات القديمة.
+     vh وحدها أطول من الشاشة لما يظهر شريط العنوان، فتنقص خانة الكتابة من تحت */
   height: 100vh;
+  height: 100dvh;
   overflow: hidden;
 }
 
@@ -21,6 +24,7 @@
   display: grid;
   grid-template-columns: 300px 1fr;
   height: 100vh;
+  height: 100dvh;
   overflow: hidden;
   background:
     radial-gradient(circle at 1px 1px, rgba(0, 0, 0, 0.035) 1px, transparent 0) 0 0 / 22px 22px,
@@ -130,18 +134,12 @@ button:focus-visible, .input:focus-visible, [role='button']:focus-visible {
 .hist-empty { font-size: 12px; color: var(--ink-3); margin: 2px 4px; }
 .hist-note { display: block; font-size: 10.5px; color: var(--ink-3); margin: 10px 4px 0; }
 
-.topic-list { display: flex; flex-direction: column; gap: 2px; }
-.topic { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px; border: 0; background: transparent; border-radius: 10px; cursor: pointer; font-family: inherit; font-size: 12.5px; color: var(--ink-2); text-align: start; transition: all 0.18s ease; }
-.topic-dot { width: 6px; height: 6px; min-width: 6px; border-radius: 50%; background: var(--accent-line); }
-.topic-text { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.topic:hover { background: var(--accent-soft); color: var(--accent); }
-.topic:hover .topic-dot { background: var(--accent); }
 
 .side-foot { margin-top: auto; padding-top: 14px; }
 .foot-badge { display: block; font-size: 12px; font-weight: 600; color: var(--ink-2); text-align: center; padding: 10px; border: 1px dashed var(--border-2); border-radius: 10px; }
 
 /* المنطقة الرئيسية */
-.main { display: flex; flex-direction: column; min-width: 0; min-height: 0; height: 100vh; overflow: hidden; }
+.main { display: flex; flex-direction: column; min-width: 0; min-height: 0; height: 100vh; height: 100dvh; overflow: hidden; }
 .topbar { flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 14px 22px; background: rgba(255, 255, 255, 0.85); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border); flex-wrap: wrap; }
 .context { display: flex; align-items: center; gap: 11px; min-width: 0; }
 .ctx-mark { width: 38px; height: 38px; min-width: 38px; border-radius: 11px; display: grid; place-items: center; font-size: 12px; font-weight: 700; color: #fff; background: linear-gradient(140deg, var(--accent), var(--accent-2)); transition: background 0.4s ease; }
@@ -185,12 +183,6 @@ button:focus-visible, .input:focus-visible, [role='button']:focus-visible {
 .empty p { margin: 0; font-size: 14.5px; color: var(--ink-2); line-height: 1.7; }
 .empty strong { color: var(--accent); font-weight: 600; }
 
-.prompts { margin-top: 26px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; text-align: start; }
-.prompt { display: flex; align-items: center; gap: 12px; padding: 15px; border: 1px solid var(--border); background: var(--surface); border-radius: 15px; cursor: pointer; font-family: inherit; transition: all 0.2s ease; animation: rise 0.4s ease both; }
-.prompt-ic { width: 38px; height: 38px; min-width: 38px; border-radius: 11px; display: grid; place-items: center; color: var(--accent); background: var(--accent-soft); transition: all 0.2s ease; }
-.prompt-text { flex: 1; font-size: 13px; font-weight: 500; color: var(--ink); line-height: 1.6; }
-.prompt:hover { border-color: var(--accent); transform: translateY(-3px); box-shadow: 0 12px 26px -14px var(--accent); }
-.prompt:hover .prompt-ic { color: #fff; background: var(--accent); }
 
 /* الرسائل */
 .row { display: flex; gap: 11px; align-items: flex-start; max-width: 78%; align-self: flex-end; animation: pop 0.32s ease; }
@@ -200,7 +192,8 @@ button:focus-visible, .input:focus-visible, [role='button']:focus-visible {
 .msg { display: flex; flex-direction: column; min-width: 0; }
 .who { font-size: calc(11.5px * var(--fs)); font-weight: 600; color: var(--ink-3); margin-bottom: 5px; padding-inline: 4px; }
 .row.me .who, .row.me .time { text-align: end; }
-.bubble { padding: 12px 16px; border-radius: 16px; font-size: calc(14px * var(--fs)); line-height: 1.8; }
+/* break-word: رابط أو كلمة طويلة تنكسر داخل الفقاعة بدل ما تطلع برّا الشاشة */
+.bubble { padding: 12px 16px; border-radius: 16px; font-size: calc(14px * var(--fs)); line-height: 1.8; overflow-wrap: break-word; }
 .row:not(.me) .bubble { background: var(--surface); border: 1px solid var(--border); color: var(--ink); border-start-start-radius: 5px; }
 .row.me .bubble { background: linear-gradient(140deg, var(--accent), var(--accent-2)); color: #fff; border-start-end-radius: 5px; }
 .bubble .text { margin: 0; white-space: pre-line; }
@@ -227,7 +220,8 @@ button:focus-visible, .input:focus-visible, [role='button']:focus-visible {
 .composer { flex-shrink: 0; padding: 14px 22px 18px; border-top: 1px solid var(--border); background: var(--surface); }
 .field { display: flex; align-items: center; gap: 6px; border: 1.5px solid var(--border-2); background: var(--surface-2); border-radius: 16px; padding: 6px; transition: all 0.2s ease; }
 .field:focus-within { border-color: var(--accent); background: var(--surface); box-shadow: 0 0 0 4px var(--accent-soft); }
-.input { flex: 1; border: 0; outline: none; background: transparent; padding: 10px 12px; font-family: inherit; font-size: calc(14px * var(--fs)); color: var(--ink); }
+/* min-width: 0 يخلي الخانة تضيق في الشاشات الصغيرة؛ بدونه ترفض تضيق وتدف زر الإرسال برّا الشاشة */
+.input { flex: 1; min-width: 0; border: 0; outline: none; background: transparent; padding: 10px 12px; font-family: inherit; font-size: calc(14px * var(--fs)); color: var(--ink); }
 .input::placeholder { color: var(--ink-3); }
 .send { width: 44px; height: 44px; min-width: 44px; border: 0; border-radius: 12px; color: #fff; background: linear-gradient(140deg, var(--accent), var(--accent-2)); cursor: pointer; display: grid; place-items: center; box-shadow: 0 6px 16px -6px var(--accent); transition: all 0.15s ease; }
 .send svg { transform: scaleX(-1); }
@@ -305,17 +299,34 @@ button:focus-visible, .input:focus-visible, [role='button']:focus-visible {
 /* الجوال */
 @media (max-width: 900px) {
   .shell { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
-  .sidebar { flex-direction: row; align-items: center; gap: 14px; padding: 12px 14px; border-inline-end: 0; border-bottom: 1px solid var(--border); overflow-x: auto; overflow-y: hidden; }
+  .sidebar { flex-direction: row; align-items: center; gap: 14px; padding: 10px 14px; border-inline-end: 0; border-bottom: 1px solid var(--border); overflow-x: auto; overflow-y: hidden; }
   .side-head { border-bottom: 0; padding: 0; flex-shrink: 0; }
-  .side-section .side-label, .side-topics, .side-history, .side-foot { display: none; }
+  .side-section .side-label, .side-history, .side-foot { display: none; }
+  /* أزرار الجامعة شعار فقط، واسم المختارة كامل في الشريط تحتها. الاسم مخفي عن العين
+     لا عن قارئ الشاشة، فيبقى الزر معروف الاسم */
+  .side-section { margin-inline-start: auto; }
   .uni-list { flex-direction: row; }
-  .uni-card { width: auto; }
-  .uni-en, .uni-check { display: none; }
+  .uni-card { position: relative; width: auto; padding: 5px; gap: 0; }
+  .uni-mark { width: 34px; height: 34px; min-width: 34px; }
+  .uni-meta { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .uni-check { display: none; }
   .main { height: auto; }
-  .row { max-width: 90%; }
-  .prompts { grid-template-columns: 1fr; }
+  /* شعار الجامعة ظاهر فوق، فالشريط يكتفي باسمها ويصير سطراً واحداً مع الأزرار */
+  .topbar { padding: 10px 14px; gap: 10px; }
+  .ctx-mark { display: none; }
+  .thread { padding: 16px 12px; gap: 16px; }
+  /* بدون صورة المرسل تاخذ الفقاعة عرضها، فيدخل الجدول بدون سحب جانبي. الاسم فوق الفقاعة يكفي */
+  .avatar { display: none; }
+  .row { max-width: 94%; }
   .actions { opacity: 1; }
   .ghost-btn .btn-label { display: none; }
+  .composer { padding: 10px 12px 12px; }
+  .hint-line { margin-top: 6px; }
+}
+
+/* الآيفون يكبّر الصفحة إذا ضغطت على خانة كتابة خطها أقل من 16px، وتبقى مكبّرة بعد الكتابة */
+@media (max-width: 900px), (pointer: coarse) {
+  .input { font-size: max(16px, calc(14px * var(--fs))); }
 }
 
 /* الشعار لا يتجاوز إطاره (بدونها تطول الصورة عن المربع وتنزل لتحت) — كما في الواجهة الأصلية */

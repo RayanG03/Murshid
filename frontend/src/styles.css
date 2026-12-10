@@ -43,6 +43,11 @@ body {
   text-align: start;
   vertical-align: top;
 }
+/* الجوال: خانات أضيق حتى يدخل جدول من أربعة أعمدة في عرض الشاشة */
+@media (max-width: 900px) {
+  .answer-md th,
+  .answer-md td { padding: 5px 8px; }
+}
 .answer-md th { background: var(--surface-2); font-weight: 700; }
 .answer-md tbody tr:nth-child(even) td { background: var(--surface-2); }
 

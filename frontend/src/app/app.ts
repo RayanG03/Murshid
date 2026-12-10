@@ -1,4 +1,4 @@
-import { Component, signal, computed, effect, inject, ElementRef, viewChild } from '@angular/core';
+import { Component, signal, effect, inject, ElementRef, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 
@@ -96,22 +96,6 @@ export class App {
   private readonly FS_MIN = 0.85;
   private readonly FS_MAX = 1.4;
   private readonly FS_STEP = 0.15;
-
-  readonly suggestions = computed(() =>
-    this.selected().id === 'ksu'
-      ? [
-          'ما هي شروط القبول في كلية علوم الحاسب؟',
-          'متى يبدأ التسجيل للفصل الدراسي الأول؟',
-          'كيف أحسب معدلي التراكمي؟',
-          'ما هي مواعيد الاختبارات النهائية؟',
-        ]
-      : [
-          'ما هي التخصصات المتاحة في كلية الحاسبات؟',
-          'كيف أقدّم على المنح الدراسية؟',
-          'ما هي إجراءات تأجيل الفصل الدراسي؟',
-          'أين أجد الجدول الدراسي؟',
-        ],
-  );
 
   private readonly scrollBox = viewChild<ElementRef<HTMLDivElement>>('scrollBox');
   private readonly questionInput = viewChild<ElementRef<HTMLInputElement>>('questionInput');
@@ -256,11 +240,6 @@ export class App {
     this.messages.set([]);
     this.clearDraft();
     this.currentId.set(null);
-  }
-
-  useSuggestion(text: string): void {
-    this.draft.set(text);
-    this.send();
   }
 
   openConversation(c: Conversation): void {
